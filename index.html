@@ -1,194 +1,203 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>سهم SAHM</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سهم</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;800&display=swap" rel="stylesheet">
 <style>
-:root{--y:#ffc400;--k:#111214;--bg:#f4f5f7;--muted:#737780;--line:#e7e8eb;--green:#168653;--red:#c83c3c}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);font-family:Tahoma,Arial,sans-serif;color:#17181b}
-header{background:var(--k);color:#fff;padding:16px 5%;display:flex;justify-content:space-between;align-items:center}
-.brand{display:flex;align-items:center;gap:10px;font-weight:800;font-size:22px}.mark{background:var(--y);color:#111;border-radius:10px;padding:6px 11px}
-header small{color:#c8c8c8;font-size:12px;display:block;font-weight:400}
-.wrap{max-width:900px;margin:20px auto;padding:0 14px 40px}
-button{border:0;border-radius:10px;padding:11px 16px;font-weight:700;cursor:pointer;font-family:inherit;background:#eee}
-.primary{background:var(--y);color:#111}.dark{background:#202124;color:#fff}.danger{background:#fff0f0;color:var(--red)}
-input,textarea{width:100%;padding:12px;border:1px solid #d9dbe0;border-radius:10px;font:inherit;margin:6px 0 12px;background:#fff}
-label{font-size:13px;font-weight:bold}
-.panel{background:#fff;border:1px solid var(--line);border-radius:14px;padding:16px;margin-bottom:14px}
-.panel h2{margin:0 0 12px;font-size:17px}
-.login{max-width:380px;margin:40px auto}
-.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:14px}
-.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;text-align:center}
-.card b{display:block;font-size:24px}.card span{font-size:12px;color:var(--muted)}
-.order{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px;background:#fff}
-.oh{display:flex;justify-content:space-between;align-items:center}
-.badge{border-radius:20px;padding:5px 10px;font-size:11px;background:#fff3c2;color:#765b00}
-.badge.accepted{background:#e3efff;color:#1a4f9c}.badge.completed{background:#e8f6ef;color:#137548}
-.d{font-size:13px;line-height:1.9;margin:10px 0;color:#333}
-.m{background:#f7f7f4;border-radius:10px;padding:10px;font-size:12px;display:flex;justify-content:space-between}
-.row{display:flex;gap:8px}.row>*{flex:1}
-.acts{display:flex;gap:8px;margin-top:10px}.acts button{flex:1}
-.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}.tabs button{font-size:12px;padding:8px 12px}.tabs .on{background:var(--y)}
-.msg{font-size:13px;margin:8px 0;padding:10px;border-radius:10px;display:none}
-.msg.err{display:block;background:#fff0f0;color:var(--red)}.msg.ok{display:block;background:#e8f6ef;color:#137548}
-.empty{text-align:center;color:var(--muted);border:1px dashed #ccc;border-radius:14px;padding:26px;font-size:13px;background:#fafafa}
-table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:10px 8px;border-bottom:1px solid var(--line);text-align:right}th{color:var(--muted);background:#fafafa}
-.sec{display:flex;justify-content:space-between;align-items:center;margin:14px 0 10px}.sec h2{font-size:17px;margin:0}
+:root{--y:#F5C842;--k:#101114;--bg:#F3F4F6;--card:#fff;--line:#E2E4E8;--mut:#6B7280}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--k);font-family:Tajawal,system-ui,sans-serif;font-size:16px}
+header{background:var(--k);color:#fff;display:flex;align-items:center;gap:12px;padding:16px}
+.logo{background:var(--y);color:var(--k);width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:22px}
+header h1{margin:0;font-size:22px}header small{color:#aaa;display:block}
+header .sp{flex:1}
+main{max-width:720px;margin:0 auto;padding:16px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:16px}
+h2{margin:0 0 12px;font-size:19px}
+label{display:block;font-weight:700;margin:12px 0 6px}
+input,textarea{width:100%;padding:13px;border:1px solid var(--line);border-radius:12px;font:inherit;background:#fff}
+textarea{min-height:90px}
+button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:13px 16px;cursor:pointer}
+.main{background:var(--y);color:var(--k);width:100%;margin-top:14px}
+.ghost{background:#EDEEF1;color:#2563eb;padding:9px 14px}
+.dark{background:#1f2024;color:#fff;padding:9px 14px}
+.msg{padding:11px;border-radius:12px;margin-top:12px;font-size:15px;word-break:break-word}
+.err{background:#FDEEEE;color:#B42318}.ok{background:#EAF4EE;color:#17663A}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.badge{display:inline-block;padding:4px 12px;border-radius:99px;font-size:14px;font-weight:700;background:#FBEFB4;color:#7A5B00}
+.badge.s-delivered,.badge.s-paid{background:#DDF1E4;color:#17663A}
+.badge.s-cancelled{background:#EEE;color:#555}
+.order .t{font-weight:700;margin:10px 0 4px;white-space:pre-wrap;word-break:break-word}
+.order .m{color:var(--mut);font-size:14px;margin:3px 0}
+.money{background:#F7F7F4;border-radius:12px;padding:10px;margin-top:10px;display:flex;justify-content:space-between;font-size:15px}
+.btns{display:flex;gap:8px;margin-top:12px;flex-wrap:wrap}.btns button{flex:1}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:16px}
+.stat{background:#fff;border:1px solid var(--line);border-radius:16px;padding:14px;text-align:center}
+.stat b{display:block;font-size:28px}.stat span{color:var(--mut);font-size:14px}
+.empty{border:2px dashed var(--line);border-radius:16px;padding:28px;text-align:center;color:var(--mut)}
+.hide{display:none}
 </style>
 </head>
 <body>
 <header>
-  <div class="brand"><span class="mark">➤</span><div>سهم<small id="who">SAHM</small></div></div>
-  <button id="outBtn" class="dark" hidden onclick="logout()">خروج</button>
+  <div class="logo">➤</div>
+  <div><h1>سهم</h1><small id="who">طلبك يوصل لين عندك</small></div>
+  <div class="sp"></div>
+  <button class="dark hide" id="out">خروج</button>
 </header>
-<main class="wrap" id="app"></main>
+<main id="app"></main>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <script>
-const sb = supabase.createClient('https://igmkgofftmycnokvhegq.supabase.co','sb_publishable_Ujt46Yk3T8C7g-p_nmQ-6w_QU-zbM-m');
-const app = document.getElementById('app');
-let me = null, timer = null, adminOrders = [], adminNames = {}, adminFilter = 'all';
-const ST = {new:'جديد', accepted:'قيد التنفيذ', completed:'مكتمل'};
-const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const fmt = d => new Date(d).toLocaleString('ar-SA');
-const num = v => Number(v || 0);
+const sb = supabase.createClient(
+  "https://igmkgofftmycnokvhegq.supabase.co",
+  "sb_publishable_Ujt46Yk3T8C7g-p_nmQ-6w_QU-zbM-m"
+);
+const $ = (s) => document.querySelector(s);
+const app = $("#app");
+let me = null, timer = null;
 
-function show(html){ app.innerHTML = html; }
-function msg(id, text, ok){ const e = document.getElementById(id); if(!e) return; e.className = 'msg ' + (ok ? 'ok' : 'err'); e.textContent = text; }
+const STATUS = {pending:"بانتظار مندوب",accepted:"قبل المندوب الطلب",shopping:"المندوب يشتري",price_sent:"التكلفة جاهزة",paid:"تم الدفع",delivering:"في الطريق إليك",delivered:"تم التوصيل",cancelled:"ملغي"};
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const when = (d) => new Date(d).toLocaleString("ar-SA-u-ca-gregory", {dateStyle:"medium", timeStyle:"short"});
+const sar = (n) => (n == null ? "—" : Number(n).toFixed(2) + " ر.س");
 
-/* ---------- تسجيل الدخول ---------- */
-function loginView(){
+function flash(el, text, ok) { el.innerHTML = '<div class="msg ' + (ok ? "ok" : "err") + '">' + esc(text) + "</div>"; }
+
+function orderCard(o, extra) {
+  return '<div class="card order"><div class="row"><b>#' + esc(o.id.slice(0, 6)) + '</b><span class="badge s-' + esc(o.status) + '">' + esc(STATUS[o.status] || o.status) + "</span></div>" +
+    '<div class="t">' + esc(o.items_text) + "</div>" +
+    '<div class="m">📍 ' + esc(o.address_text || "—") + "</div>" +
+    '<div class="m">🕒 ' + esc(when(o.created_at)) + "</div>" +
+    (extra && extra.who ? '<div class="m">' + esc(extra.who) + "</div>" : "") +
+    '<div class="money"><span>المشتريات: ' + sar(o.items_cost) + "</span><span>التوصيل: " + sar(o.delivery_fee) + "</span></div>" +
+    (extra && extra.btns ? '<div class="btns">' + extra.btns + "</div>" : "") + "</div>";
+}
+
+/* ---------- login ---------- */
+function showLogin() {
   clearInterval(timer);
-  document.getElementById('outBtn').hidden = true;
-  document.getElementById('who').textContent = 'SAHM';
-  show(`<div class="panel login"><h2>تسجيل الدخول</h2>
-    <label>الإيميل</label><input id="em" type="email" autocomplete="username" placeholder="name@example.com">
-    <label>كلمة المرور</label><input id="pw" type="password" autocomplete="current-password">
-    <div id="lm" class="msg"></div>
-    <button class="primary" style="width:100%" onclick="login()">دخول</button></div>`);
-}
-async function login(){
-  const email = document.getElementById('em').value.trim(), password = document.getElementById('pw').value;
-  if(!email || !password) return msg('lm','اكتب الإيميل وكلمة المرور');
-  const { error } = await sb.auth.signInWithPassword({ email, password });
-  if(error) return msg('lm','تعذر الدخول: ' + error.message);
-  start();
-}
-async function logout(){ await sb.auth.signOut(); me = null; loginView(); }
-
-async function start(){
-  const { data:{ session } } = await sb.auth.getSession();
-  if(!session) return loginView();
-  const { data, error } = await sb.from('profiles').select('role,full_name').eq('id', session.user.id).single();
-  if(error || !data){ show('<div class="panel"><div class="msg err">ما لقينا ملف لهذا الحساب في جدول profiles.</div><button onclick="logout()">خروج</button></div>'); return; }
-  me = { id: session.user.id, role: data.role, name: data.full_name };
-  document.getElementById('outBtn').hidden = false;
-  const label = { customer:'العميل', driver:'المندوب', admin:'الإدارة' }[me.role] || me.role;
-  document.getElementById('who').textContent = label + (me.name ? ' · ' + me.name : '');
-  if(me.role === 'customer') customerView();
-  else if(me.role === 'driver') driverView();
-  else if(me.role === 'admin') adminView();
-  else show('<div class="panel"><div class="msg err">دور الحساب غير معروف: ' + esc(me.role) + '</div></div>');
+  $("#out").classList.add("hide");
+  $("#who").textContent = "طلبك يوصل لين عندك";
+  app.innerHTML = '<div class="card"><h2>تسجيل الدخول</h2><label>الإيميل</label><input id="em" type="email" autocomplete="username" dir="ltr">' +
+    '<label>كلمة المرور</label><input id="pw" type="password" autocomplete="current-password" dir="ltr"><div id="lm"></div><button class="main" id="go">دخول</button></div>';
+  $("#go").onclick = async () => {
+    $("#go").disabled = true;
+    const { error } = await sb.auth.signInWithPassword({ email: $("#em").value.trim(), password: $("#pw").value });
+    $("#go").disabled = false;
+    if (error) return flash($("#lm"), "تعذر الدخول: " + error.message, false);
+    start();
+  };
 }
 
-/* ---------- العميل ---------- */
-function customerView(){
-  show(`<div class="panel"><h2>طلب جديد</h2>
-    <label>تفاصيل الطلب</label><textarea id="items" rows="3" placeholder="اكتب طلبك بالتفصيل..."></textarea>
-    <label>عنوان التوصيل</label><input id="addr" placeholder="الحي، أقرب معلم...">
-    <div class="row"><div><label>قيمة المشتريات (ر.س)</label><input id="cost" type="number" min="0"></div>
-    <div><label>رسوم التوصيل (ر.س)</label><input id="fee" type="number" min="0"></div></div>
-    <div id="cm" class="msg"></div>
-    <button class="primary" style="width:100%" onclick="sendOrder()">إرسال الطلب</button></div>
-    <div class="sec"><h2>طلباتي</h2><button onclick="loadMine()">تحديث ↻</button></div><div id="list"></div>`);
-  loadMine(); timer = setInterval(loadMine, 15000);
-}
-async function sendOrder(){
-  const items_text = document.getElementById('items').value.trim();
-  if(!items_text) return msg('cm','اكتب تفاصيل طلبك أولاً');
-  const row = { customer_id: me.id, items_text, address_text: document.getElementById('addr').value.trim(),
-    items_cost: num(document.getElementById('cost').value), delivery_fee: num(document.getElementById('fee').value), status: 'new' };
-  const { error } = await sb.from('orders').insert(row);
-  if(error) return msg('cm','تعذر إرسال الطلب: ' + error.message);
-  msg('cm','تم إرسال طلبك ✅', true);
-  ['items','addr','cost','fee'].forEach(i => document.getElementById(i).value = '');
-  loadMine();
-}
-function orderCard(o, extra){
-  return `<article class="order"><div class="oh"><b>#${esc(o.id.slice(0,6))}</b><span class="badge ${esc(o.status)}">${esc(ST[o.status] || o.status)}</span></div>
-  <div class="d">${esc(o.items_text)}<br>📍 ${esc(o.address_text || 'لم يحدد العنوان')}<br>🕒 ${esc(fmt(o.created_at))}</div>
-  <div class="m"><span>المشتريات: ${num(o.items_cost)} ر.س</span><b>التوصيل: ${num(o.delivery_fee)} ر.س</b></div>${extra || ''}</article>`;
-}
-async function loadMine(){
-  const { data, error } = await sb.from('orders').select('*').eq('customer_id', me.id).order('created_at',{ascending:false});
-  const box = document.getElementById('list'); if(!box) return;
-  if(error) return box.innerHTML = '<div class="msg err">' + esc(error.message) + '</div>';
-  box.innerHTML = data.length ? data.map(o => orderCard(o)).join('') : '<div class="empty">ما عندك طلبات حتى الآن.</div>';
+/* ---------- start by role ---------- */
+async function start() {
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) return showLogin();
+  const { data: p, error } = await sb.from("profiles").select("id, role, full_name").eq("id", user.id).maybeSingle();
+  if (error || !p) {
+    app.innerHTML = '<div class="card"><div class="msg err">لم نجد ملفك الشخصي: ' + esc(error ? error.message : "لا يوجد صف لهذا الحساب في جدول profiles") + "</div></div>";
+    $("#out").classList.remove("hide");
+    return;
+  }
+  me = p;
+  $("#out").classList.remove("hide");
+  const label = { customer: "العميل", driver: "المندوب", admin: "لوحة الإدارة" }[p.role];
+  $("#who").textContent = label + " · " + (p.full_name || "");
+  clearInterval(timer);
+  if (p.role === "customer") customerView();
+  else if (p.role === "driver") driverView();
+  else adminView();
 }
 
-/* ---------- المندوب ---------- */
-function driverView(){
-  show(`<div class="cards"><div class="card"><b id="c1">0</b><span>طلبات جديدة</span></div>
-    <div class="card"><b id="c2">0</b><span>قيد التنفيذ</span></div><div class="card"><b id="c3">0</b><span>مكتملة</span></div></div>
-    <div class="sec"><h2>الطلبات</h2><button onclick="loadDriver()">تحديث ↻</button></div><div id="dm" class="msg"></div><div id="list"></div>`);
-  loadDriver(); timer = setInterval(loadDriver, 15000);
+/* ---------- customer ---------- */
+function customerView() {
+  app.innerHTML = '<div class="card"><h2>طلب جديد</h2><label>تفاصيل الطلب</label><textarea id="it" placeholder="اكتب طلبك بالتفصيل..."></textarea>' +
+    '<label>عنوان التوصيل</label><input id="ad" placeholder="الحي، أقرب معلم..."><div id="fm"></div><button class="main" id="send">إرسال الطلب</button></div>' +
+    '<div class="row" style="margin-bottom:10px"><h2 style="margin:0">طلباتي</h2><button class="ghost" id="rf">تحديث</button></div><div id="list"></div>';
+  $("#rf").onclick = loadMine;
+  $("#send").onclick = async () => {
+    const items = $("#it").value.trim(), addr = $("#ad").value.trim();
+    if (!items || !addr) return flash($("#fm"), "اكتب تفاصيل الطلب وعنوان التوصيل", false);
+    $("#send").disabled = true;
+    const { error } = await sb.from("orders").insert({ customer_id: me.id, items_text: items, address_text: addr, status: "pending" });
+    $("#send").disabled = false;
+    if (error) return flash($("#fm"), "تعذر إرسال الطلب: " + error.message, false);
+    $("#it").value = ""; flash($("#fm"), "✅ تم إرسال طلبك", true); loadMine();
+  };
+  loadMine(); timer = setInterval(loadMine, 10000);
 }
-async function loadDriver(){
-  const { data, error } = await sb.from('orders').select('*').or(`status.eq.new,driver_id.eq.${me.id}`).order('created_at',{ascending:false});
-  const box = document.getElementById('list'); if(!box) return;
-  if(error) return box.innerHTML = '<div class="msg err">' + esc(error.message) + '</div>';
-  document.getElementById('c1').textContent = data.filter(o => o.status === 'new').length;
-  document.getElementById('c2').textContent = data.filter(o => o.status === 'accepted' && o.driver_id === me.id).length;
-  document.getElementById('c3').textContent = data.filter(o => o.status === 'completed' && o.driver_id === me.id).length;
-  box.innerHTML = data.length ? data.map(o => orderCard(o,
-    o.status === 'new' ? `<div class="acts"><button class="primary" onclick="setOrder('${o.id}','accepted')">قبول الطلب</button></div>` :
-    o.status === 'accepted' ? `<div class="acts"><button class="dark" onclick="setOrder('${o.id}','completed')">تأكيد اكتمال التوصيل</button></div>` : '')).join('')
-    : '<div class="empty">لا توجد طلبات حالياً.</div>';
+async function loadMine() {
+  const { data, error } = await sb.from("orders").select("*").eq("customer_id", me.id).order("created_at", { ascending: false });
+  if (error) return ($("#list").innerHTML = '<div class="msg err">' + esc(error.message) + "</div>");
+  $("#list").innerHTML = data.length ? data.map((o) => orderCard(o)).join("") : '<div class="empty">ما عندك طلبات حتى الآن.</div>';
 }
-async function setOrder(id, status){
-  const patch = status === 'accepted' ? { status, driver_id: me.id } : { status };
-  let q = sb.from('orders').update(patch).eq('id', id);
-  if(status === 'accepted') q = q.eq('status','new');
-  const { error } = await q;
-  if(error) return msg('dm','تعذر التحديث: ' + error.message);
+
+/* ---------- driver ---------- */
+function driverView() {
+  app.innerHTML = '<div class="stats"><div class="stat"><b id="c1">0</b><span>طلبات جديدة</span></div><div class="stat"><b id="c2">0</b><span>قيد التنفيذ</span></div><div class="stat"><b id="c3">0</b><span>مكتملة</span></div></div>' +
+    '<div class="row" style="margin-bottom:10px"><h2 style="margin:0">الطلبات</h2><button class="ghost" id="rf">تحديث</button></div><div id="dm"></div><div id="list"></div>';
+  $("#rf").onclick = loadDriver;
+  loadDriver(); timer = setInterval(loadDriver, 8000);
+}
+async function loadDriver() {
+  const { data, error } = await sb.from("orders").select("*").order("created_at", { ascending: false });
+  if (error) return flash($("#dm"), "تعذر تحميل الطلبات: " + error.message, false);
+  $("#dm").innerHTML = "";
+  const fresh = data.filter((o) => o.status === "pending" && !o.driver_id);
+  const mine = data.filter((o) => o.driver_id === me.id);
+  $("#c1").textContent = fresh.length;
+  $("#c2").textContent = mine.filter((o) => !["delivered", "cancelled"].includes(o.status)).length;
+  $("#c3").textContent = mine.filter((o) => o.status === "delivered").length;
+  const next = { accepted: ["shopping", "بدأت الشراء"], paid: ["delivering", "خرجت للتوصيل"], delivering: ["delivered", "تم التوصيل"] };
+  let html = fresh.map((o) => orderCard(o, { btns: '<button class="main" data-act="accept" data-id="' + o.id + '">قبول الطلب</button>' })).join("");
+  html += mine.map((o) => {
+    let b = "";
+    if (next[o.status]) b = '<button class="main" data-act="step" data-to="' + next[o.status][0] + '" data-id="' + o.id + '">' + next[o.status][1] + "</button>";
+    if (o.status === "shopping") b = '<button class="main" data-act="price" data-id="' + o.id + '">إرسال التكلفة للعميل</button>';
+    return orderCard(o, { btns: b });
+  }).join("");
+  $("#list").innerHTML = html || '<div class="empty">لا توجد طلبات حالياً.</div>';
+  document.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => driverAct(b)));
+}
+async function driverAct(b) {
+  const id = b.dataset.id; let patch;
+  if (b.dataset.act === "accept") patch = { driver_id: me.id, status: "accepted" };
+  else if (b.dataset.act === "step") patch = { status: b.dataset.to };
+  else {
+    const cost = parseFloat(prompt("قيمة المشتريات (ر.س):"));
+    const fee = parseFloat(prompt("رسوم التوصيل (ر.س):"));
+    if (isNaN(cost) || isNaN(fee) || cost < 0 || fee < 0) return flash($("#dm"), "أدخل أرقاماً صحيحة", false);
+    patch = { items_cost: cost, delivery_fee: fee, status: "price_sent" };
+  }
+  b.disabled = true;
+  let q = sb.from("orders").update(patch).eq("id", id);
+  if (b.dataset.act === "accept") q = q.eq("status", "pending").is("driver_id", null);
+  const { data, error } = await q.select();
+  if (error) flash($("#dm"), "تعذر التحديث: " + error.message, false);
+  else if (!data.length) flash($("#dm"), "الطلب لم يعد متاحاً", false);
   loadDriver();
 }
 
-/* ---------- الأدمن ---------- */
-function adminView(){
-  show(`<div class="cards"><div class="card"><b id="a1">0</b><span>كل الطلبات</span></div>
-    <div class="card"><b id="a2">0</b><span>مكتملة</span></div><div class="card"><b id="a3">0</b><span>عمولات (رسوم التوصيل)</span></div></div>
-    <div class="panel"><div class="sec" style="margin-top:0"><h2>إدارة الطلبات</h2><button onclick="loadAdmin()">تحديث ↻</button></div>
-    <div class="tabs" id="tabs"></div><div id="am" class="msg"></div>
-    <div style="overflow-x:auto"><table><thead><tr><th>رقم</th><th>العميل</th><th>المندوب</th><th>الحالة</th><th>إجراء</th></tr></thead><tbody id="rows"></tbody></table></div></div>`);
-  loadAdmin(); timer = setInterval(loadAdmin, 20000);
+/* ---------- admin ---------- */
+function adminView() {
+  app.innerHTML = '<div class="stats"><div class="stat"><b id="c1">0</b><span>كل الطلبات</span></div><div class="stat"><b id="c2">0</b><span>بانتظار مندوب</span></div><div class="stat"><b id="c3">0</b><span>تم التوصيل</span></div></div>' +
+    '<div class="row" style="margin-bottom:10px"><h2 style="margin:0">كل الطلبات</h2><button class="ghost" id="rf">تحديث</button></div><div id="list"></div>';
+  $("#rf").onclick = loadAdmin; loadAdmin(); timer = setInterval(loadAdmin, 10000);
 }
-async function loadAdmin(){
-  const [o, p] = await Promise.all([ sb.from('orders').select('*').order('created_at',{ascending:false}), sb.from('profiles').select('id,full_name,role') ]);
-  if(o.error) return msg('am','تعذر تحميل الطلبات: ' + o.error.message);
-  adminOrders = o.data; adminNames = {};
-  (p.data || []).forEach(x => adminNames[x.id] = x.full_name || x.role);
-  document.getElementById('a1').textContent = adminOrders.length;
-  document.getElementById('a2').textContent = adminOrders.filter(x => x.status === 'completed').length;
-  document.getElementById('a3').textContent = adminOrders.filter(x => x.status === 'completed').reduce((s,x) => s + num(x.delivery_fee), 0) + ' ر.س';
-  renderAdmin();
-}
-function renderAdmin(){
-  const tabs = [['all','الكل'],['new','جديد'],['accepted','قيد التنفيذ'],['completed','مكتمل']];
-  document.getElementById('tabs').innerHTML = tabs.map(t => `<button class="${adminFilter === t[0] ? 'on' : ''}" onclick="adminFilter='${t[0]}';renderAdmin()">${t[1]}</button>`).join('');
-  const rows = adminOrders.filter(x => adminFilter === 'all' || x.status === adminFilter);
-  document.getElementById('rows').innerHTML = rows.length ? rows.map(x => `<tr><td>#${esc(x.id.slice(0,6))}</td><td>${esc(adminNames[x.customer_id] || '—')}</td><td>${esc(adminNames[x.driver_id] || '—')}</td>
-    <td><span class="badge ${esc(x.status)}">${esc(ST[x.status] || x.status)}</span></td>
-    <td>${x.status !== 'completed' ? `<button class="danger" onclick="adminSet('${x.id}')">إكمال</button>` : '—'}</td></tr>`).join('')
-    : '<tr><td colspan="5"><div class="empty">لا توجد طلبات.</div></td></tr>';
-}
-async function adminSet(id){
-  const { error } = await sb.from('orders').update({ status:'completed' }).eq('id', id);
-  if(error) return msg('am','تعذر التحديث: ' + error.message);
-  loadAdmin();
+async function loadAdmin() {
+  const [o, p] = await Promise.all([sb.from("orders").select("*").order("created_at", { ascending: false }), sb.from("profiles").select("id, full_name, role")]);
+  if (o.error) return ($("#list").innerHTML = '<div class="msg err">' + esc(o.error.message) + "</div>");
+  const names = {}; (p.data || []).forEach((x) => (names[x.id] = x.full_name || x.role));
+  $("#c1").textContent = o.data.length;
+  $("#c2").textContent = o.data.filter((x) => x.status === "pending").length;
+  $("#c3").textContent = o.data.filter((x) => x.status === "delivered").length;
+  $("#list").innerHTML = o.data.length ? o.data.map((x) => orderCard(x, { who: "العميل: " + (names[x.customer_id] || "—") + " · المندوب: " + (x.driver_id ? names[x.driver_id] || "—" : "لم يُسند بعد") })).join("") : '<div class="empty">لا توجد طلبات.</div>';
 }
 
+$("#out").onclick = async () => { await sb.auth.signOut(); me = null; showLogin(); };
 start();
 </script>
 </body>

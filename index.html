@@ -17,13 +17,13 @@ main{max-width:720px;margin:0 auto;padding:16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-bottom:16px}
 h2{margin:0 0 12px;font-size:19px}
 label{display:block;font-weight:700;margin:12px 0 6px}
-input,textarea{width:100%;padding:13px;border:1px solid var(--line);border-radius:12px;font:inherit;background:#fff}
+input,textarea,select{width:100%;padding:13px;border:1px solid var(--line);border-radius:12px;font:inherit;background:#fff}
 textarea{min-height:90px}
 button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:13px 16px;cursor:pointer}
 .main{background:var(--y);color:var(--k);width:100%;margin-top:14px}
 .ghost{background:#EDEEF1;color:#2563eb;padding:9px 14px}
 .dark{background:#1f2024;color:#fff;padding:9px 14px}
-.msg{padding:11px;border-radius:12px;margin-top:12px;font-size:15px;word-break:break-word}
+.msg{padding:11px;border-radius:12px;margin:12px 0;font-size:15px;word-break:break-word}
 .err{background:#FDEEEE;color:#B42318}.ok{background:#EAF4EE;color:#17663A}
 .row{display:flex;justify-content:space-between;align-items:center;gap:8px}
 .badge{display:inline-block;padding:4px 12px;border-radius:99px;font-size:14px;font-weight:700;background:#FBEFB4;color:#7A5B00}
@@ -57,23 +57,31 @@ const sb = supabase.createClient(
 );
 const $ = (s) => document.querySelector(s);
 const app = $("#app");
-let me = null, timer = null;
+let me = null, timer = null, zones = [], dsKey = null;
 
 const STATUS = {pending:"بانتظار مندوب",accepted:"قبل المندوب الطلب",shopping:"المندوب يشتري",price_sent:"التكلفة جاهزة",paid:"تم الدفع",delivering:"في الطريق إليك",delivered:"تم التوصيل",cancelled:"ملغي"};
+const ERRORS = {DRIVER_NOT_APPROVED:"حسابك غير معتمد",DRIVER_NOT_APPROVED_OR_NO_ZONE:"حسابك غير معتمد أو ما اخترت منطقتك",ORDER_NOT_AVAILABLE:"الطلب لم يعد متاحاً",ORDER_LIMIT:"عندك طلبين نشطين، خلص واحد أول",ACTIVE_ORDERS_EXIST:"ما تقدر تغير المنطقة وعندك طلبات نشطة",CUSTOMER_NOT_APPROVED:"العميل ما وافق على الفاتورة",PRICE_REQUIRED:"أدخل قيمة صحيحة",ZONE_REQUIRED:"اختر المنطقة",ORDER_NOT_WAITING:"الطلب ما عاد ينتظر موافقتك",NOT_ALLOWED:"غير مسموح. تأكد من اعتماد حسابك ومنطقتك"};
+const say = (e) => ERRORS[e.message] || e.message;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const when = (d) => new Date(d).toLocaleString("ar-SA-u-ca-gregory", {dateStyle:"medium", timeStyle:"short"});
 const sar = (n) => (n == null ? "—" : Number(n).toFixed(2) + " ر.س");
+const btn = (act, id, text, cls) => '<button class="' + (cls || "main") + '" data-act="' + act + '" data-id="' + esc(id) + '">' + text + "</button>";
+const bind = (fn) => document.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => fn(b)));
+const zoneName = (id) => (zones.find((z) => z.id === id) || {}).name || "—";
+const zoneOptions = (sel) => '<option value="">اختر المنطقة</option>' + zones.map((z) => '<option value="' + z.id + '"' + (z.id === sel ? " selected" : "") + ">" + esc(z.name) + "</option>").join("");
 
 function flash(el, text, ok) { el.innerHTML = '<div class="msg ' + (ok ? "ok" : "err") + '">' + esc(text) + "</div>"; }
 
-function orderCard(o, extra) {
+function orderCard(o, extra = {}) {
+  const total = o.status === "price_sent" ? '<div class="t">الإجمالي: ' + sar(Number(o.items_cost) + Number(o.delivery_fee)) + "</div>" : "";
   return '<div class="card order"><div class="row"><b>#' + esc(o.id.slice(0, 6)) + '</b><span class="badge s-' + esc(o.status) + '">' + esc(STATUS[o.status] || o.status) + "</span></div>" +
     '<div class="t">' + esc(o.items_text) + "</div>" +
-    '<div class="m">📍 ' + esc(o.address_text || "—") + "</div>" +
+    '<div class="m">📍 ' + esc(zoneName(o.zone_id)) + " - " + esc(o.address_text || "—") + "</div>" +
     '<div class="m">🕒 ' + esc(when(o.created_at)) + "</div>" +
-    (extra && extra.who ? '<div class="m">' + esc(extra.who) + "</div>" : "") +
-    '<div class="money"><span>المشتريات: ' + sar(o.items_cost) + "</span><span>التوصيل: " + sar(o.delivery_fee) + "</span></div>" +
-    (extra && extra.btns ? '<div class="btns">' + extra.btns + "</div>" : "") + "</div>";
+    (extra.who ? '<div class="m">' + esc(extra.who) + "</div>" : "") +
+    '<div class="money"><span>المشتريات: ' + sar(o.items_cost) + "</span><span>التوصيل: " + sar(o.delivery_fee) + "</span></div>" + total +
+    (extra.note ? '<div class="msg ok">' + esc(extra.note) + "</div>" : "") +
+    (extra.btns ? '<div class="btns">' + extra.btns + "</div>" : "") + "</div>";
 }
 
 /* ---------- login ---------- */
@@ -97,13 +105,11 @@ async function start() {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return showLogin();
   const { data: p, error } = await sb.from("profiles").select("id, role, full_name").eq("id", user.id).maybeSingle();
-  if (error || !p) {
-    app.innerHTML = '<div class="card"><div class="msg err">لم نجد ملفك الشخصي: ' + esc(error ? error.message : "لا يوجد صف لهذا الحساب في جدول profiles") + "</div></div>";
-    $("#out").classList.remove("hide");
-    return;
-  }
-  me = p;
   $("#out").classList.remove("hide");
+  if (error || !p) return flash(app, "لم نجد ملفك الشخصي: " + (error ? error.message : "لا يوجد صف في profiles"), false);
+  me = p;
+  const z = await sb.from("zones").select("id, name, is_active").order("name");
+  zones = z.data || [];
   const label = { customer: "العميل", driver: "المندوب", admin: "لوحة الإدارة" }[p.role];
   $("#who").textContent = label + " · " + (p.full_name || "");
   clearInterval(timer);
@@ -115,86 +121,132 @@ async function start() {
 /* ---------- customer ---------- */
 function customerView() {
   app.innerHTML = '<div class="card"><h2>طلب جديد</h2><label>تفاصيل الطلب</label><textarea id="it" placeholder="اكتب طلبك بالتفصيل..."></textarea>' +
+    '<label>المنطقة</label><select id="zn">' + zoneOptions() + "</select>" +
     '<label>عنوان التوصيل</label><input id="ad" placeholder="الحي، أقرب معلم..."><div id="fm"></div><button class="main" id="send">إرسال الطلب</button></div>' +
-    '<div class="row" style="margin-bottom:10px"><h2 style="margin:0">طلباتي</h2><button class="ghost" id="rf">تحديث</button></div><div id="list"></div>';
+    '<div class="row" style="margin-bottom:10px"><h2 style="margin:0">طلباتي</h2><button class="ghost" id="rf">تحديث</button></div><div id="lm"></div><div id="list"></div>';
+  zones.filter((z) => !z.is_active).forEach((z) => $('#zn option[value="' + z.id + '"]').remove());
   $("#rf").onclick = loadMine;
   $("#send").onclick = async () => {
-    const items = $("#it").value.trim(), addr = $("#ad").value.trim();
-    if (!items || !addr) return flash($("#fm"), "اكتب تفاصيل الطلب وعنوان التوصيل", false);
+    const items = $("#it").value.trim(), addr = $("#ad").value.trim(), zone = $("#zn").value;
+    if (!items || !addr || !zone) return flash($("#fm"), "اكتب الطلب والعنوان واختر المنطقة", false);
     $("#send").disabled = true;
-    const { error } = await sb.from("orders").insert({ customer_id: me.id, items_text: items, address_text: addr, status: "pending" });
+    const { error } = await sb.from("orders").insert({ customer_id: me.id, items_text: items, address_text: addr, zone_id: zone, status: "pending" });
     $("#send").disabled = false;
-    if (error) return flash($("#fm"), "تعذر إرسال الطلب: " + error.message, false);
+    if (error) return flash($("#fm"), "تعذر إرسال الطلب: " + say(error), false);
     $("#it").value = ""; flash($("#fm"), "✅ تم إرسال طلبك", true); loadMine();
   };
   loadMine(); timer = setInterval(loadMine, 10000);
 }
 async function loadMine() {
   const { data, error } = await sb.from("orders").select("*").eq("customer_id", me.id).order("created_at", { ascending: false });
-  if (error) return ($("#list").innerHTML = '<div class="msg err">' + esc(error.message) + "</div>");
-  $("#list").innerHTML = data.length ? data.map((o) => orderCard(o)).join("") : '<div class="empty">ما عندك طلبات حتى الآن.</div>';
+  if (error) return flash($("#list"), error.message, false);
+  $("#list").innerHTML = data.length ? data.map((o) => {
+    if (o.status !== "price_sent") return orderCard(o);
+    if (o.price_approved_at) return orderCard(o, { note: "وافقت على الفاتورة، المندوب بيطلع لك" });
+    return orderCard(o, { btns: btn("yes", o.id, "موافق") + btn("no", o.id, "رفض وإلغاء", "main ghost") });
+  }).join("") : '<div class="empty">ما عندك طلبات حتى الآن.</div>';
+  bind(async (b) => {
+    const ok = b.dataset.act === "yes";
+    if (!ok && !confirm("رفض الفاتورة يلغي الطلب. متأكد؟")) return;
+    b.disabled = true;
+    const { error } = await sb.rpc("respond_to_price", { p_order_id: b.dataset.id, p_approve: ok });
+    if (error) flash($("#lm"), say(error), false);
+    loadMine();
+  });
 }
 
 /* ---------- driver ---------- */
-function driverView() {
-  app.innerHTML = '<div class="stats"><div class="stat"><b id="c1">0</b><span>طلبات جديدة</span></div><div class="stat"><b id="c2">0</b><span>قيد التنفيذ</span></div><div class="stat"><b id="c3">0</b><span>مكتملة</span></div></div>' +
+async function driverView() {
+  app.innerHTML = '<div id="ds"></div><div class="stats"><div class="stat"><b id="c1">0</b><span>طلبات جديدة</span></div><div class="stat"><b id="c2">0</b><span>قيد التنفيذ</span></div><div class="stat"><b id="c3">0</b><span>مكتملة</span></div></div>' +
     '<div class="row" style="margin-bottom:10px"><h2 style="margin:0">الطلبات</h2><button class="ghost" id="rf">تحديث</button></div><div id="dm"></div><div id="list"></div>';
   $("#rf").onclick = loadDriver;
+  dsKey = null;
+  await sb.rpc("request_driver_join");
   loadDriver(); timer = setInterval(loadDriver, 8000);
 }
+async function loadSettings() {
+  const { data: s, error } = await sb.from("driver_settings").select("approval_status, current_zone_id").eq("driver_id", me.id).maybeSingle();
+  if (error) return flash($("#ds"), error.message, false);
+  const key = JSON.stringify(s);
+  if (key === dsKey) return;
+  dsKey = key;
+  if (!s || s.approval_status !== "approved") return flash($("#ds"), "حسابك بانتظار اعتماد الإدارة", false);
+  $("#ds").innerHTML = '<div class="card"><label>منطقتك الحالية</label><select id="myz">' + zoneOptions(s.current_zone_id) + "</select></div>";
+  $("#myz").onchange = async () => {
+    const { error } = await sb.rpc("set_my_zone", { p_zone_id: $("#myz").value || null });
+    dsKey = null;
+    if (error) flash($("#dm"), say(error), false);
+    loadDriver();
+  };
+}
 async function loadDriver() {
+  await loadSettings();
   const { data, error } = await sb.from("orders").select("*").order("created_at", { ascending: false });
   if (error) return flash($("#dm"), "تعذر تحميل الطلبات: " + error.message, false);
-  $("#dm").innerHTML = "";
   const fresh = data.filter((o) => o.status === "pending" && !o.driver_id);
   const mine = data.filter((o) => o.driver_id === me.id);
   $("#c1").textContent = fresh.length;
   $("#c2").textContent = mine.filter((o) => !["delivered", "cancelled"].includes(o.status)).length;
   $("#c3").textContent = mine.filter((o) => o.status === "delivered").length;
-  const next = { accepted: ["shopping", "بدأت الشراء"], paid: ["delivering", "خرجت للتوصيل"], delivering: ["delivered", "تم التوصيل"] };
-  let html = fresh.map((o) => orderCard(o, { btns: '<button class="main" data-act="accept" data-id="' + o.id + '">قبول الطلب</button>' })).join("");
+  let html = fresh.map((o) => orderCard(o, { btns: btn("accept", o.id, "قبول الطلب") })).join("");
   html += mine.map((o) => {
-    let b = "";
-    if (next[o.status]) b = '<button class="main" data-act="step" data-to="' + next[o.status][0] + '" data-id="' + o.id + '">' + next[o.status][1] + "</button>";
-    if (o.status === "shopping") b = '<button class="main" data-act="price" data-id="' + o.id + '">إرسال التكلفة للعميل</button>';
-    return orderCard(o, { btns: b });
+    const x = {};
+    if (o.status === "accepted") x.btns = btn("shopping", o.id, "بدأت الشراء");
+    if (o.status === "shopping") x.btns = btn("price", o.id, "إرسال التكلفة للعميل");
+    if (o.status === "price_sent" && !o.price_approved_at) x.note = "بانتظار موافقة العميل. لا تدفع ولا تتحرك";
+    if (o.status === "paid" || (o.status === "price_sent" && o.price_approved_at)) x.btns = btn("delivering", o.id, "خرجت للتوصيل");
+    if (o.status === "delivering") x.btns = btn("delivered", o.id, "تم التوصيل واستلمت المبلغ");
+    return orderCard(o, x);
   }).join("");
   $("#list").innerHTML = html || '<div class="empty">لا توجد طلبات حالياً.</div>';
-  document.querySelectorAll("[data-act]").forEach((b) => (b.onclick = () => driverAct(b)));
+  bind(driverAct);
 }
 async function driverAct(b) {
-  const id = b.dataset.id; let patch;
-  if (b.dataset.act === "accept") patch = { driver_id: me.id, status: "accepted" };
-  else if (b.dataset.act === "step") patch = { status: b.dataset.to };
+  const id = b.dataset.id, act = b.dataset.act;
+  let q;
+  if (act === "accept") q = () => sb.rpc("accept_order", { p_order_id: id });
   else {
-    const cost = parseFloat(prompt("قيمة المشتريات (ر.س):"));
-    const fee = parseFloat(prompt("رسوم التوصيل (ر.س):"));
-    if (isNaN(cost) || isNaN(fee) || cost < 0 || fee < 0) return flash($("#dm"), "أدخل أرقاماً صحيحة", false);
-    patch = { items_cost: cost, delivery_fee: fee, status: "price_sent" };
+    let patch = { status: act };
+    if (act === "price") {
+      const cost = parseFloat(prompt("قيمة المشتريات (ر.س):"));
+      const fee = parseFloat(prompt("رسوم التوصيل (ر.س):"));
+      if (!(cost > 0) || !(fee >= 0)) return flash($("#dm"), "أدخل أرقاماً صحيحة بالإنجليزي", false);
+      patch = { items_cost: cost, delivery_fee: fee, status: "price_sent" };
+    }
+    q = () => sb.from("orders").update(patch).eq("id", id).select();
   }
   b.disabled = true;
-  let q = sb.from("orders").update(patch).eq("id", id);
-  if (b.dataset.act === "accept") q = q.eq("status", "pending").is("driver_id", null);
-  const { data, error } = await q.select();
-  if (error) flash($("#dm"), "تعذر التحديث: " + error.message, false);
-  else if (!data.length) flash($("#dm"), "الطلب لم يعد متاحاً", false);
+  const { error } = await q();
+  if (error) flash($("#dm"), say(error), false);
+  else $("#dm").innerHTML = "";
   loadDriver();
 }
 
 /* ---------- admin ---------- */
 function adminView() {
-  app.innerHTML = '<div class="stats"><div class="stat"><b id="c1">0</b><span>كل الطلبات</span></div><div class="stat"><b id="c2">0</b><span>بانتظار مندوب</span></div><div class="stat"><b id="c3">0</b><span>تم التوصيل</span></div></div>' +
+  app.innerHTML = '<div id="am"></div><div id="drivers"></div><div class="stats"><div class="stat"><b id="c1">0</b><span>كل الطلبات</span></div><div class="stat"><b id="c2">0</b><span>بانتظار مندوب</span></div><div class="stat"><b id="c3">0</b><span>تم التوصيل</span></div></div>' +
     '<div class="row" style="margin-bottom:10px"><h2 style="margin:0">كل الطلبات</h2><button class="ghost" id="rf">تحديث</button></div><div id="list"></div>';
   $("#rf").onclick = loadAdmin; loadAdmin(); timer = setInterval(loadAdmin, 10000);
 }
 async function loadAdmin() {
-  const [o, p] = await Promise.all([sb.from("orders").select("*").order("created_at", { ascending: false }), sb.from("profiles").select("id, full_name, role")]);
-  if (o.error) return ($("#list").innerHTML = '<div class="msg err">' + esc(o.error.message) + "</div>");
+  const [o, p, d] = await Promise.all([sb.from("orders").select("*").order("created_at", { ascending: false }), sb.from("profiles").select("id, full_name, role"), sb.from("driver_settings").select("driver_id, approval_status")]);
+  const bad = o.error || d.error;
+  if (bad) return flash($("#list"), bad.message, false);
   const names = {}; (p.data || []).forEach((x) => (names[x.id] = x.full_name || x.role));
+  const state = { pending: "بانتظار الاعتماد", approved: "معتمد", rejected: "مرفوض", suspended: "موقوف" };
+  $("#drivers").innerHTML = '<div class="card"><h2>المناديب</h2>' + (d.data.map((x) =>
+    '<div class="row" style="margin-top:10px"><span>' + esc(names[x.driver_id] || "مندوب") + " (" + state[x.approval_status] + ")</span>" +
+    (x.approval_status === "approved" ? btn("suspended", x.driver_id, "إيقاف", "ghost") : btn("approved", x.driver_id, "اعتماد", "ghost")) + "</div>").join("") || "لا توجد طلبات انضمام.") + "</div>";
   $("#c1").textContent = o.data.length;
   $("#c2").textContent = o.data.filter((x) => x.status === "pending").length;
   $("#c3").textContent = o.data.filter((x) => x.status === "delivered").length;
   $("#list").innerHTML = o.data.length ? o.data.map((x) => orderCard(x, { who: "العميل: " + (names[x.customer_id] || "—") + " · المندوب: " + (x.driver_id ? names[x.driver_id] || "—" : "لم يُسند بعد") })).join("") : '<div class="empty">لا توجد طلبات.</div>';
+  bind(async (b) => {
+    b.disabled = true;
+    const { error } = await sb.rpc("admin_review_driver", { p_driver_id: b.dataset.id, p_decision: b.dataset.act });
+    if (error) flash($("#am"), say(error), false);
+    loadAdmin();
+  });
 }
 
 $("#out").onclick = async () => { await sb.auth.signOut(); me = null; showLogin(); };

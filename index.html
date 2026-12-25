@@ -38,6 +38,13 @@ button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:13px 16p
 .stat b{display:block;font-size:28px}.stat span{color:var(--mut);font-size:14px}
 .empty{border:2px dashed var(--line);border-radius:16px;padding:28px;text-align:center;color:var(--mut)}
 .hide{display:none}
+#chat{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;z-index:20;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+#chat .top,#chat .foot{background:#fff;padding:10px 14px}
+#msgs{flex:1;overflow-y:auto;padding:14px}
+.bub{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:10px;max-width:88%;white-space:pre-wrap;word-break:break-word}
+.bub.me{background:#FBEFB4;margin-inline-start:auto}
+.bub small{display:block;color:var(--mut);font-size:12px;margin-top:4px}
+.line{display:flex;gap:8px;margin-top:8px}
 </style>
 </head>
 <body>
@@ -61,6 +68,7 @@ let me = null, timer = null, zones = [], dsKey = null;
 
 const STATUS = {pending:"بانتظار مندوب",accepted:"قبل المندوب الطلب",shopping:"المندوب يشتري",price_sent:"التكلفة جاهزة",paid:"تم الدفع",delivering:"في الطريق إليك",delivered:"تم التوصيل",cancelled:"ملغي"};
 const ERRORS = {DRIVER_NOT_APPROVED:"حسابك غير معتمد",DRIVER_NOT_APPROVED_OR_NO_ZONE:"حسابك غير معتمد أو ما اخترت منطقتك",ORDER_NOT_AVAILABLE:"الطلب لم يعد متاحاً",ORDER_LIMIT:"عندك طلبين نشطين، خلص واحد أول",ACTIVE_ORDERS_EXIST:"ما تقدر تغير المنطقة وعندك طلبات نشطة",CUSTOMER_NOT_APPROVED:"العميل ما وافق على الفاتورة",PRICE_REQUIRED:"أدخل قيمة صحيحة",ZONE_REQUIRED:"اختر المنطقة",ORDER_NOT_WAITING:"الطلب ما عاد ينتظر موافقتك",NOT_ALLOWED:"غير مسموح. تأكد من اعتماد حسابك ومنطقتك"};
+Object.assign(ERRORS, {CHAT_CLOSED:"المحادثة مقفلة",SUBSTITUTE_PENDING:"فيه بديل ما رد عليه العميل",ALREADY_ANSWERED:"تم الرد على هذا البديل",SUBSTITUTE_NOT_ALLOWED:"البديل يكون قبل الفاتورة وببيانات صحيحة"});
 const say = (e) => ERRORS[e.message] || e.message;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const when = (d) => new Date(d).toLocaleString("ar-SA-u-ca-gregory", {dateStyle:"medium", timeStyle:"short"});
@@ -81,12 +89,86 @@ function orderCard(o, extra = {}) {
     (extra.who ? '<div class="m">' + esc(extra.who) + "</div>" : "") +
     '<div class="money"><span>المشتريات: ' + sar(o.items_cost) + "</span><span>التوصيل: " + sar(o.delivery_fee) + "</span></div>" + total +
     (extra.note ? '<div class="msg ok">' + esc(extra.note) + "</div>" : "") +
-    (extra.btns ? '<div class="btns">' + extra.btns + "</div>" : "") + "</div>";
+    (extra.btns ? '<div class="btns">' + extra.btns + "</div>" : "") +
+    (o.driver_id && o.status !== "pending" ? '<button class="main ghost" data-chat="' + esc(o.id) + '">💬 المحادثة</button>' : "") + "</div>";
 }
+
+/* ---------- chat ---------- */
+const num = (v) => Number(String(v).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace("٫", ".").trim());
+let chatTimer = null;
+function closeChat() { clearInterval(chatTimer); const c = $("#chat"); if (c) c.remove(); }
+function openChat(orderId) {
+  closeChat();
+  const el = document.createElement("div");
+  el.id = "chat";
+  el.innerHTML = '<div class="top row"><b>محادثة الطلب #' + esc(orderId.slice(0, 6)) + '</b><button class="ghost" id="cx">إغلاق</button></div>' +
+    '<div id="msgs"></div><div class="foot"><div id="ce"></div>' +
+    '<div id="cbox" class="hide"><div class="line"><input id="ct" maxlength="1000" placeholder="اكتب رسالتك"><button id="cs" class="main" style="width:auto;margin:0">إرسال</button></div>' +
+    '<button id="sub" class="main ghost hide">طلب موافقة على بديل</button>' +
+    '<div id="sf" class="hide"><input id="sn" maxlength="1000" placeholder="اسم المنتج البديل"><div class="line"><input id="sp" inputmode="decimal" placeholder="سعر الحبة"><input id="sq" inputmode="numeric" placeholder="الكمية"></div><button id="ss" class="main">إرسال البديل</button></div></div>' +
+    '<div id="closed" class="empty hide"></div></div>';
+  document.body.appendChild(el);
+  let last = null;
+  const q = (s) => el.querySelector(s);
+  async function load() {
+    const [o, m] = await Promise.all([
+      sb.from("orders").select("status, customer_id, driver_id").eq("id", orderId).maybeSingle(),
+      sb.from("order_messages").select("*").eq("order_id", orderId).order("created_at")]);
+    const bad = o.error || m.error;
+    if (bad || !o.data) return flash(q("#ce"), bad ? bad.message : "الطلب غير متاح", false);
+    const st = o.data.status, before = st === "accepted" || st === "shopping";
+    const open = me.role !== "admin" && !["pending", "delivered", "cancelled"].includes(st);
+    q("#cbox").classList.toggle("hide", !open);
+    q("#closed").classList.toggle("hide", open);
+    q("#closed").textContent = me.role === "admin" ? "سجل للقراءة فقط" : "المحادثة مقفلة، وهذا سجلها";
+    q("#sub").classList.toggle("hide", !(me.role === "driver" && before));
+    if (!before) q("#sf").classList.add("hide");
+    const key = st + JSON.stringify(m.data);
+    if (key === last) return;
+    last = key;
+    q("#msgs").innerHTML = m.data.map((x) => {
+      const who = x.sender_id === me.id ? "أنت" : x.sender_id === o.data.customer_id ? "العميل" : "المندوب";
+      let body = esc(x.body);
+      if (x.kind === "substitute") {
+        body = "<b>🔁 بديل مقترح: " + body + "</b>\nسعر الحبة: " + sar(x.product_price) + " · الكمية: " + x.quantity + "\nالمجموع: " + sar(x.product_price * x.quantity) + "\n" +
+          (x.response ? (x.response === "approved" ? "✅ وافق العميل" : "❌ رفض العميل") + " · " + esc(when(x.responded_at)) : "⏳ بانتظار رد العميل");
+        if (!x.response && before && me.id === o.data.customer_id)
+          body += '<div class="line"><button class="main" data-yes="' + x.id + '">موافق</button><button class="main ghost" data-no="' + x.id + '">رفض</button></div>';
+      }
+      return '<div class="bub' + (x.sender_id === me.id ? " me" : "") + '">' + body + "<small>" + who + " · " + esc(when(x.created_at)) + "</small></div>";
+    }).join("") || '<div class="empty">لا توجد رسائل.</div>';
+    el.querySelectorAll("[data-yes],[data-no]").forEach((b) => (b.onclick = () =>
+      run(b, "respond_substitute", { p_message_id: b.dataset.yes || b.dataset.no, p_approve: !!b.dataset.yes })));
+    q("#msgs").scrollTop = q("#msgs").scrollHeight;
+  }
+  async function run(b, fn, args, done) {
+    b.disabled = true;
+    const { error } = await sb.rpc(fn, args);
+    b.disabled = false;
+    if (error) flash(q("#ce"), say(error), false);
+    else { q("#ce").innerHTML = ""; if (done) done(); }
+    load();
+  }
+  q("#cx").onclick = closeChat;
+  q("#sub").onclick = () => q("#sf").classList.toggle("hide");
+  q("#cs").onclick = () => {
+    const t = q("#ct").value.trim();
+    if (t) run(q("#cs"), "send_message", { p_order_id: orderId, p_body: t }, () => (q("#ct").value = ""));
+  };
+  q("#ss").onclick = () => {
+    const name = q("#sn").value.trim(), price = num(q("#sp").value), qty = num(q("#sq").value);
+    if (!name || !(price > 0) || !(qty > 0) || !Number.isInteger(qty)) return flash(q("#ce"), "أدخل الاسم والسعر والكمية", false);
+    run(q("#ss"), "send_message", { p_order_id: orderId, p_body: name, p_price: price, p_qty: qty }, () => {
+      ["#sn", "#sp", "#sq"].forEach((s) => (q(s).value = "")); q("#sf").classList.add("hide");
+    });
+  };
+  load(); chatTimer = setInterval(load, 4000);
+}
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-chat]"); if (b) openChat(b.dataset.chat); });
 
 /* ---------- login ---------- */
 function showLogin() {
-  clearInterval(timer);
+  clearInterval(timer); closeChat();
   $("#out").classList.add("hide");
   $("#who").textContent = "طلبك يوصل لين عندك";
   app.innerHTML = '<div class="card"><h2>تسجيل الدخول</h2><label>الإيميل</label><input id="em" type="email" autocomplete="username" dir="ltr">' +

@@ -45,6 +45,7 @@ button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:13px 16p
 .bub.me{background:#FBEFB4;margin-inline-start:auto}
 .bub small{display:block;color:var(--mut);font-size:12px;margin-top:4px}
 .line{display:flex;gap:8px;margin-top:8px}
+#note{position:fixed;left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));background:#B42318;color:#fff;z-index:10;box-shadow:0 6px 20px #0004}
 </style>
 </head>
 <body>
@@ -90,12 +91,47 @@ function orderCard(o, extra = {}) {
     '<div class="money"><span>المشتريات: ' + sar(o.items_cost) + "</span><span>التوصيل: " + sar(o.delivery_fee) + "</span></div>" + total +
     (extra.note ? '<div class="msg ok">' + esc(extra.note) + "</div>" : "") +
     (extra.btns ? '<div class="btns">' + extra.btns + "</div>" : "") +
-    (o.driver_id && o.status !== "pending" ? '<button class="main ghost" data-chat="' + esc(o.id) + '">💬 المحادثة</button>' : "") + "</div>";
+    (o.driver_id && o.status !== "pending" ? '<button class="main ghost chatbtn" data-chat="' + esc(o.id) + '">' + chatLabel(o.id) + '</button>' : "") + "</div>";
 }
 
 /* ---------- chat ---------- */
 const num = (v) => Number(String(v).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace("٫", ".").trim());
-let chatTimer = null;
+let chatTimer = null, unread = {};
+const seen = {};
+const seenKey = (id) => "sahm-seen-" + me.id + "-" + id;
+const lastSeen = (id) => { try { return localStorage.getItem(seenKey(id)) || seen[seenKey(id)]; } catch { return seen[seenKey(id)]; } };
+const eventTime = (x) => (x.sender_id !== me.id ? x.created_at : x.responded_at);
+const chatLabel = (id) => (unread[id] ? "🔴 رسالة جديدة (" + unread[id] + ")" : "💬 المحادثة");
+function markSeen(id, list) {
+  const t = Math.max(0, ...list.map((x) => Date.parse(eventTime(x)) || 0));
+  if (!t) return;
+  const v = new Date(t).toISOString();
+  seen[seenKey(id)] = v;
+  try { localStorage.setItem(seenKey(id), v); } catch {}
+  delete unread[id]; paintUnread();
+}
+function paintUnread() {
+  document.querySelectorAll(".chatbtn").forEach((b) => (b.textContent = chatLabel(b.dataset.chat)));
+  const id = Object.keys(unread)[0];
+  let n = $("#note");
+  if (!id) return n && n.remove();
+  if (!n) { n = document.createElement("button"); n.id = "note"; document.body.appendChild(n); }
+  n.dataset.chat = id;
+  n.textContent = "🔴 عندك رسالة جديدة في الطلب #" + id.slice(0, 6) + "، اضغط لفتحها";
+}
+async function checkUnread() {
+  const user = me;
+  if (!user || user.role === "admin") return;
+  const { data, error } = await sb.from("order_messages").select("order_id, sender_id, created_at, responded_at").order("created_at", { ascending: false });
+  if (error || me !== user) return;
+  const found = {};
+  data.forEach((x) => {
+    const t = eventTime(x);
+    if (t && Date.parse(t) > (Date.parse(lastSeen(x.order_id)) || 0)) found[x.order_id] = (found[x.order_id] || 0) + 1;
+  });
+  unread = found; paintUnread();
+}
+setInterval(checkUnread, 5000);
 function closeChat() { clearInterval(chatTimer); const c = $("#chat"); if (c) c.remove(); }
 function openChat(orderId) {
   closeChat();
@@ -123,6 +159,7 @@ function openChat(orderId) {
     q("#closed").textContent = me.role === "admin" ? "سجل للقراءة فقط" : "المحادثة مقفلة، وهذا سجلها";
     q("#sub").classList.toggle("hide", !(me.role === "driver" && before));
     if (!before) q("#sf").classList.add("hide");
+    markSeen(orderId, m.data);
     const key = st + JSON.stringify(m.data);
     if (key === last) return;
     last = key;
@@ -168,7 +205,7 @@ document.addEventListener("click", (e) => { const b = e.target.closest("[data-ch
 
 /* ---------- login ---------- */
 function showLogin() {
-  clearInterval(timer); closeChat();
+  clearInterval(timer); closeChat(); unread = {}; const nb = $("#note"); if (nb) nb.remove();
   $("#out").classList.add("hide");
   $("#who").textContent = "طلبك يوصل لين عندك";
   app.innerHTML = '<div class="card"><h2>تسجيل الدخول</h2><label>الإيميل</label><input id="em" type="email" autocomplete="username" dir="ltr">' +
@@ -198,6 +235,7 @@ async function start() {
   if (p.role === "customer") customerView();
   else if (p.role === "driver") driverView();
   else adminView();
+  checkUnread();
 }
 
 /* ---------- customer ---------- */

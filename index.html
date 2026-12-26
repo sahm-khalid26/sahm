@@ -267,9 +267,12 @@ async function start() {
 function customerView() {
   app.innerHTML = '<div class="card"><h2>طلب جديد</h2><label>تفاصيل الطلب</label><textarea id="it" placeholder="اكتب طلبك بالتفصيل..."></textarea>' +
     '<label>المنطقة</label><select id="zn">' + zoneOptions() + "</select>" +
+    '<div id="zlock" class="m hide">المنطقة تنقفل لين يخلص طلبك الحالي</div>' +
     '<label>عنوان التوصيل</label><input id="ad" placeholder="الحي، أقرب معلم..."><div id="fm"></div><button class="main" id="send">إرسال الطلب</button></div>' +
     '<div class="row" style="margin-bottom:10px"><h2 style="margin:0">طلباتي</h2><button class="ghost" id="rf">تحديث</button></div><div id="lm"></div><div id="list"></div>';
   zones.filter((z) => !z.is_active).forEach((z) => $('#zn option[value="' + z.id + '"]').remove());
+  const savedZone = localStorage.getItem("sahm-zone-" + me.id);
+  if (savedZone && $('#zn option[value="' + savedZone + '"]')) $("#zn").value = savedZone;
   $("#rf").onclick = loadMine;
   $("#send").onclick = async () => {
     const items = $("#it").value.trim(), addr = $("#ad").value.trim(), zone = $("#zn").value;
@@ -278,6 +281,7 @@ function customerView() {
     const { error } = await sb.from("orders").insert({ customer_id: me.id, items_text: items, address_text: addr, zone_id: zone, status: "pending" });
     $("#send").disabled = false;
     if (error) return flash($("#fm"), "تعذر إرسال الطلب: " + say(error), false);
+    try { localStorage.setItem("sahm-zone-" + me.id, zone); } catch {}
     $("#it").value = ""; flash($("#fm"), "✅ تم إرسال طلبك", true); loadMine();
   };
   loadMine(); timer = setInterval(loadMine, 10000);
@@ -285,6 +289,9 @@ function customerView() {
 async function loadMine() {
   const { data, error } = await sb.from("orders").select("*").eq("customer_id", me.id).order("created_at", { ascending: false });
   if (error) return flash($("#list"), error.message, false);
+  const busy = data.some((o) => !["delivered", "cancelled"].includes(o.status));
+  if ($("#zn")) $("#zn").disabled = busy;
+  if ($("#zlock")) $("#zlock").classList.toggle("hide", !busy);
   $("#list").innerHTML = data.length ? data.map((o) => {
     if (o.status !== "price_sent") return orderCard(o);
     if (o.price_approved_at) return orderCard(o, { note: "وافقت على الفاتورة، المندوب بيطلع لك" });

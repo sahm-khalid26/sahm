@@ -70,6 +70,7 @@ let me = null, timer = null, zones = [], dsKey = null;
 const STATUS = {pending:"بانتظار مندوب",accepted:"قبل المندوب الطلب",shopping:"المندوب يشتري",price_sent:"التكلفة جاهزة",paid:"تم الدفع",delivering:"في الطريق إليك",delivered:"تم التوصيل",cancelled:"ملغي"};
 const ERRORS = {DRIVER_NOT_APPROVED:"حسابك غير معتمد",DRIVER_NOT_APPROVED_OR_NO_ZONE:"حسابك غير معتمد أو ما اخترت منطقتك",ORDER_NOT_AVAILABLE:"الطلب لم يعد متاحاً",ORDER_LIMIT:"عندك طلبين نشطين، خلص واحد أول",ACTIVE_ORDERS_EXIST:"ما تقدر تغير المنطقة وعندك طلبات نشطة",CUSTOMER_NOT_APPROVED:"العميل ما وافق على الفاتورة",PRICE_REQUIRED:"أدخل قيمة صحيحة",ZONE_REQUIRED:"اختر المنطقة",ORDER_NOT_WAITING:"الطلب ما عاد ينتظر موافقتك",NOT_ALLOWED:"غير مسموح. تأكد من اعتماد حسابك ومنطقتك"};
 Object.assign(ERRORS, {CHAT_CLOSED:"المحادثة مقفلة",SUBSTITUTE_PENDING:"فيه بديل ما رد عليه العميل",ALREADY_ANSWERED:"تم الرد على هذا البديل",SUBSTITUTE_NOT_ALLOWED:"البديل يكون قبل الفاتورة وببيانات صحيحة"});
+Object.assign(ERRORS, {INVOICE_PHOTO_REQUIRED:"ارفع صورة الفاتورة أولًا", DELIVERY_PHOTO_REQUIRED:"ارفع صورة التسليم أولًا"});
 const say = (e) => ERRORS[e.message] || e.message;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const when = (d) => new Date(d).toLocaleString("ar-SA-u-ca-gregory", {dateStyle:"medium", timeStyle:"short"});
@@ -90,6 +91,7 @@ function orderCard(o, extra = {}) {
     (extra.who ? '<div class="m">' + esc(extra.who) + "</div>" : "") +
     '<div class="money"><span>المشتريات: ' + sar(o.items_cost) + "</span><span>التوصيل: " + sar(o.delivery_fee) + "</span></div>" + total +
     (extra.note ? '<div class="msg ok">' + esc(extra.note) + "</div>" : "") +
+    '<div data-photos="' + esc(o.id) + '"></div>' +
     (extra.btns ? '<div class="btns">' + extra.btns + "</div>" : "") +
     (o.driver_id && o.status !== "pending" ? '<button class="main ghost chatbtn" data-chat="' + esc(o.id) + '">' + chatLabel(o.id) + '</button>' : "") + "</div>";
 }
@@ -288,6 +290,7 @@ async function loadMine() {
     if (o.price_approved_at) return orderCard(o, { note: "وافقت على الفاتورة، المندوب بيطلع لك" });
     return orderCard(o, { btns: btn("yes", o.id, "موافق") + btn("no", o.id, "رفض وإلغاء", "main ghost") });
   }).join("") : '<div class="empty">ما عندك طلبات حتى الآن.</div>';
+  loadThumbs();
   bind(async (b) => {
     const ok = b.dataset.act === "yes";
     if (!ok && !confirm("رفض الفاتورة يلغي الطلب. متأكد؟")) return;
@@ -343,25 +346,89 @@ async function loadDriver() {
   }).join("");
   $("#list").innerHTML = html || '<div class="empty">لا توجد طلبات حالياً.</div>';
   bind(driverAct);
+  loadThumbs();
+}
+function pickFile() {
+  return new Promise((resolve) => {
+    const inp = document.createElement("input");
+    inp.type = "file";
+    inp.accept = "image/*";
+    inp.onchange = () => resolve(inp.files[0] || null);
+    inp.click();
+  });
+}
+async function uploadPhoto(orderId, kind, file) {
+  const img = await createImageBitmap(file);
+  const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(img.width * scale);
+  canvas.height = Math.round(img.height * scale);
+  canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+  let blob, q = 0.85;
+  do {
+    blob = await new Promise((r) => canvas.toBlob(r, "image/jpeg", q));
+    q -= 0.1;
+  } while (blob.size > 1048576 && q > 0.4);
+  if (blob.size > 1048576) throw new Error("الصورة كبيرة حتى بعد الضغط");
+  const path = orderId + "/" + kind + "-" + Date.now() + ".jpg";
+  const { error: se } = await sb.storage.from("order-photos").upload(path, blob, { contentType: "image/jpeg" });
+  if (se) throw se;
+  const { error: de } = await sb.from("order_photos").insert({ order_id: orderId, kind, path, uploaded_by: me.id });
+  if (de) throw de;
+  return path;
+}
+async function pickAndUpload(orderId, kind) {
+  const file = await pickFile();
+  if (!file) return null;
+  return uploadPhoto(orderId, kind, file);
+}
+async function loadThumbs() {
+  const els = document.querySelectorAll("[data-photos]");
+  if (!els.length) return;
+  const ids = [...new Set([...els].map((e) => e.dataset.photos))];
+  const { data, error } = await sb.from("order_photos").select("order_id, kind, path").in("order_id", ids);
+  if (error || !data) return;
+  for (const el of els) {
+    const rows = data.filter((r) => r.order_id === el.dataset.photos);
+    el.innerHTML = "";
+    for (const r of rows) {
+      const { data: s } = await sb.storage.from("order-photos").createSignedUrl(r.path, 600);
+      if (!s) continue;
+      const wrap = document.createElement("a");
+      wrap.href = s.signedUrl;
+      wrap.target = "_blank";
+      wrap.innerHTML = '<img alt="" style="width:100%;max-height:160px;object-fit:cover;border-radius:12px;margin-top:8px;border:1px solid var(--line)">' +
+        '<div class="m" style="margin-top:4px">' + (r.kind === "invoice" ? "📄 صورة فاتورة المتجر" : "📦 صورة التسليم") + "</div>";
+      wrap.querySelector("img").src = s.signedUrl;
+      el.appendChild(wrap);
+    }
+  }
 }
 async function driverAct(b) {
   const id = b.dataset.id, act = b.dataset.act;
-  let q;
-  if (act === "accept") q = () => sb.rpc("accept_order", { p_order_id: id });
-  else {
-    let patch = { status: act };
+  if (act === "accept") {
+    b.disabled = true;
+    const { error } = await sb.rpc("accept_order", { p_order_id: id });
+    if (error) flash($("#dm"), say(error), false); else $("#dm").innerHTML = "";
+    return loadDriver();
+  }
+  let patch = { status: act };
+  if (act === "price" || act === "delivered") {
+    const kind = act === "price" ? "invoice" : "delivery";
+    let photo;
+    try { photo = await pickAndUpload(id, kind); }
+    catch (e) { return flash($("#dm"), "تعذر رفع الصورة، الطلب ما تغيّر: " + (e.message || e), false); }
+    if (!photo) return;
     if (act === "price") {
       const cost = parseFloat(prompt("قيمة المشتريات (ر.س):"));
       const fee = parseFloat(prompt("رسوم التوصيل (ر.س):"));
       if (!(cost > 0) || !(fee >= 0)) return flash($("#dm"), "أدخل أرقاماً صحيحة بالإنجليزي", false);
       patch = { items_cost: cost, delivery_fee: fee, status: "price_sent" };
     }
-    q = () => sb.from("orders").update(patch).eq("id", id).select();
   }
   b.disabled = true;
-  const { error } = await q();
-  if (error) flash($("#dm"), say(error), false);
-  else $("#dm").innerHTML = "";
+  const { error } = await sb.from("orders").update(patch).eq("id", id).select();
+  if (error) flash($("#dm"), say(error), false); else $("#dm").innerHTML = "";
   loadDriver();
 }
 

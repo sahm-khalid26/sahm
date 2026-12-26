@@ -209,12 +209,35 @@ function showLogin() {
   $("#out").classList.add("hide");
   $("#who").textContent = "طلبك يوصل لين عندك";
   app.innerHTML = '<div class="card"><h2>تسجيل الدخول</h2><label>الإيميل</label><input id="em" type="email" autocomplete="username" dir="ltr">' +
-    '<label>كلمة المرور</label><input id="pw" type="password" autocomplete="current-password" dir="ltr"><div id="lm"></div><button class="main" id="go">دخول</button></div>';
+    '<label>كلمة المرور</label><input id="pw" type="password" autocomplete="current-password" dir="ltr"><div id="lm"></div><button class="main" id="go">دخول</button><button class="main ghost" id="new" style="width:100%;margin-top:10px">حساب جديد</button></div>';
+  $("#new").onclick = showRegister;
   $("#go").onclick = async () => {
     $("#go").disabled = true;
     const { error } = await sb.auth.signInWithPassword({ email: $("#em").value.trim(), password: $("#pw").value });
     $("#go").disabled = false;
     if (error) return flash($("#lm"), "تعذر الدخول: " + error.message, false);
+    start();
+  };
+}
+
+function showRegister() {
+  clearInterval(timer);
+  $("#out").classList.add("hide");
+  app.innerHTML = '<div class="card"><h2>إنشاء حساب في سهم</h2><label>نوع الحساب</label><select id="role"><option value="customer">عميل</option><option value="driver">مندوب</option></select>' +
+    '<label>الاسم الكامل</label><input id="name" maxlength="100" placeholder="اكتب اسمك">' +
+    '<label>البريد الإلكتروني</label><input id="em" type="email" dir="ltr" placeholder="name@example.com">' +
+    '<label>كلمة المرور</label><input id="pw" type="password" dir="ltr" minlength="6" placeholder="6 أحرف على الأقل">' +
+    '<div id="rm"></div><button class="main" id="create">إنشاء الحساب</button><button class="main ghost" id="back" style="width:100%;margin-top:10px">العودة لتسجيل الدخول</button></div>';
+  $("#back").onclick = showLogin;
+  $("#create").onclick = async () => {
+    const name = $("#name").value.trim(), email = $("#em").value.trim(), password = $("#pw").value, role = $("#role").value;
+    if (!name || !email || password.length < 6) return flash($("#rm"), "أكمل البيانات، وكلمة المرور 6 أحرف على الأقل", false);
+    $("#create").disabled = true;
+    const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name: name, role } } });
+    if (error) { $("#create").disabled = false; return flash($("#rm"), "تعذر إنشاء الحساب: " + error.message, false); }
+    if (!data.session) { $("#create").disabled = false; return flash($("#rm"), "الحساب انشأ، بس Supabase يطلب تأكيد الإيميل. اطفيه من Authentication ← Providers ← Email ← Confirm email ثم جرب الدخول.", false); }
+    const { error: pe } = await sb.from("profiles").insert({ id: data.user.id, role, full_name: name });
+    if (pe) { $("#create").disabled = false; return flash($("#rm"), "تعذر إنشاء الملف الشخصي: " + pe.message, false); }
     start();
   };
 }

@@ -71,6 +71,7 @@ const STATUS = {pending:"بانتظار مندوب",accepted:"قبل المند�
 const ERRORS = {DRIVER_NOT_APPROVED:"حسابك غير معتمد",DRIVER_NOT_APPROVED_OR_NO_ZONE:"حسابك غير معتمد أو ما اخترت منطقتك",ORDER_NOT_AVAILABLE:"الطلب لم يعد متاحاً",ORDER_LIMIT:"عندك طلبين نشطين، خلص واحد أول",ACTIVE_ORDERS_EXIST:"ما تقدر تغير المنطقة وعندك طلبات نشطة",CUSTOMER_NOT_APPROVED:"العميل ما وافق على الفاتورة",PRICE_REQUIRED:"أدخل قيمة صحيحة",ZONE_REQUIRED:"اختر المنطقة",ORDER_NOT_WAITING:"الطلب ما عاد ينتظر موافقتك",NOT_ALLOWED:"غير مسموح. تأكد من اعتماد حسابك ومنطقتك"};
 Object.assign(ERRORS, {CHAT_CLOSED:"المحادثة مقفلة",SUBSTITUTE_PENDING:"فيه بديل ما رد عليه العميل",ALREADY_ANSWERED:"تم الرد على هذا البديل",SUBSTITUTE_NOT_ALLOWED:"البديل يكون قبل الفاتورة وببيانات صحيحة"});
 Object.assign(ERRORS, {INVOICE_PHOTO_REQUIRED:"ارفع صورة الفاتورة أولًا", DELIVERY_PHOTO_REQUIRED:"ارفع صورة التسليم أولًا"});
+Object.assign(ERRORS, {ORDER_NOT_CANCELLABLE:"ما تقدر تلغي الحين، المندوب بدأ الشراء أو الطلب انتهى", BAD_STATUS:"حالة الطلب تغيّرت، شف الحالة الجديدة"});
 const say = (e) => ERRORS[e.message] || e.message;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const when = (d) => new Date(d).toLocaleString("ar-SA-u-ca-gregory", {dateStyle:"medium", timeStyle:"short"});
@@ -293,12 +294,20 @@ async function loadMine() {
   if ($("#zn")) $("#zn").disabled = busy;
   if ($("#zlock")) $("#zlock").classList.toggle("hide", !busy);
   $("#list").innerHTML = data.length ? data.map((o) => {
+    if (["pending", "accepted"].includes(o.status)) return orderCard(o, { btns: btn("cancel", o.id, "إلغاء الطلب", "main ghost") });
     if (o.status !== "price_sent") return orderCard(o);
     if (o.price_approved_at) return orderCard(o, { note: "وافقت على الفاتورة، المندوب بيطلع لك" });
     return orderCard(o, { btns: btn("yes", o.id, "موافق") + btn("no", o.id, "رفض وإلغاء", "main ghost") });
   }).join("") : '<div class="empty">ما عندك طلبات حتى الآن.</div>';
   loadThumbs();
   bind(async (b) => {
+    if (b.dataset.act === "cancel") {
+      if (!confirm("متأكد تبي تلغي الطلب؟")) return;
+      b.disabled = true;
+      const { error } = await sb.rpc("cancel_my_order", { p_order_id: b.dataset.id });
+      flash($("#lm"), error ? say(error) : "تم إلغاء الطلب", !error);
+      return loadMine();
+    }
     const ok = b.dataset.act === "yes";
     if (!ok && !confirm("رفض الفاتورة يلغي الطلب. متأكد؟")) return;
     b.disabled = true;
@@ -348,6 +357,7 @@ async function loadDriver() {
     if (o.status === "shopping") x.btns = btn("price", o.id, "إرسال التكلفة للعميل");
     if (o.status === "price_sent" && !o.price_approved_at) x.note = "بانتظار موافقة العميل. لا تدفع ولا تتحرك";
     if (o.status === "paid" || (o.status === "price_sent" && o.price_approved_at)) x.btns = btn("delivering", o.id, "خرجت للتوصيل");
+    if (o.status === "cancelled") x.note = "الطلب ملغي، لا تشتري ولا توصل";
     if (o.status === "delivering") x.btns = btn("delivered", o.id, "تم التوصيل واستلمت المبلغ");
     return orderCard(o, x);
   }).join("");

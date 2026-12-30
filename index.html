@@ -72,6 +72,7 @@ const ERRORS = {DRIVER_NOT_APPROVED:"حسابك غير معتمد",DRIVER_NOT_AP
 Object.assign(ERRORS, {CHAT_CLOSED:"المحادثة مقفلة",SUBSTITUTE_PENDING:"فيه بديل ما رد عليه العميل",ALREADY_ANSWERED:"تم الرد على هذا البديل",SUBSTITUTE_NOT_ALLOWED:"البديل يكون قبل الفاتورة وببيانات صحيحة"});
 Object.assign(ERRORS, {INVOICE_PHOTO_REQUIRED:"ارفع صورة الفاتورة أولًا", DELIVERY_PHOTO_REQUIRED:"ارفع صورة التسليم أولًا"});
 Object.assign(ERRORS, {ORDER_NOT_CANCELLABLE:"ما تقدر تلغي الحين، المندوب بدأ الشراء أو الطلب انتهى", BAD_STATUS:"حالة الطلب تغيّرت، شف الحالة الجديدة"});
+Object.assign(ERRORS, {REASON_REQUIRED:"اكتب سبب الاعتذار", ORDER_NOT_RELEASABLE:"ما تقدر تعتذر بعد إرسال الفاتورة", ALREADY_RELEASED:"اعتذرت عن هذا الطلب من قبل", CANCELLATION_REVIEW_PENDING:"اعتذارك بانتظار مراجعة الإدارة، بعدها تقدر تغير المنطقة", ALREADY_REVIEWED:"تمت مراجعة هذا الاعتذار"});
 const say = (e) => ERRORS[e.message] || e.message;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const when = (d) => new Date(d).toLocaleString("ar-SA-u-ca-gregory", {dateStyle:"medium", timeStyle:"short"});
@@ -319,7 +320,7 @@ async function loadMine() {
 
 /* ---------- driver ---------- */
 async function driverView() {
-  app.innerHTML = '<div id="ds"></div><div class="stats"><div class="stat"><b id="c1">0</b><span>طلبات جديدة</span></div><div class="stat"><b id="c2">0</b><span>قيد التنفيذ</span></div><div class="stat"><b id="c3">0</b><span>مكتملة</span></div></div>' +
+  app.innerHTML = '<div id="ds"></div><div id="wal"></div><div class="stats"><div class="stat"><b id="c1">0</b><span>طلبات جديدة</span></div><div class="stat"><b id="c2">0</b><span>قيد التنفيذ</span></div><div class="stat"><b id="c3">0</b><span>مكتملة</span></div></div>' +
     '<div class="row" style="margin-bottom:10px"><h2 style="margin:0">الطلبات</h2><button class="ghost" id="rf">تحديث</button></div><div id="dm"></div><div id="list"></div>';
   $("#rf").onclick = loadDriver;
   dsKey = null;
@@ -341,11 +342,20 @@ async function loadSettings() {
     loadDriver();
   };
 }
+async function loadWallet() {
+  const { data, error } = await sb.rpc("wallet_balances");
+  if (error || !$("#wal")) return;
+  const w = data.find((x) => x.driver_id === me.id);
+  $("#wal").innerHTML = '<div class="card"><div class="row"><b>محفظتي</b><b dir="ltr">' + sar(w ? w.balance : 0) + '</b></div><div class="m">عمولة سهم 20% من رسوم التوصيل، وتنخصم بعد كل توصيل</div></div>';
+}
 async function loadDriver() {
   await loadSettings();
+  loadWallet();
   const { data, error } = await sb.from("orders").select("*").order("created_at", { ascending: false });
   if (error) return flash($("#dm"), "تعذر تحميل الطلبات: " + error.message, false);
-  const fresh = data.filter((o) => o.status === "pending" && !o.driver_id);
+  const rel = await sb.from("order_cancellations").select("order_id").eq("driver_id", me.id);
+  const left = new Set((rel.data || []).map((x) => x.order_id));
+  const fresh = data.filter((o) => o.status === "pending" && !o.driver_id && !left.has(o.id));
   const mine = data.filter((o) => o.driver_id === me.id);
   $("#c1").textContent = fresh.length;
   $("#c2").textContent = mine.filter((o) => !["delivered", "cancelled"].includes(o.status)).length;
@@ -355,6 +365,7 @@ async function loadDriver() {
     const x = {};
     if (o.status === "accepted") x.btns = btn("shopping", o.id, "بدأت الشراء");
     if (o.status === "shopping") x.btns = btn("price", o.id, "إرسال التكلفة للعميل");
+    if (["accepted", "shopping"].includes(o.status)) x.btns += btn("release", o.id, "الاعتذار عن الطلب", "main ghost");
     if (o.status === "price_sent" && !o.price_approved_at) x.note = "بانتظار موافقة العميل. لا تدفع ولا تتحرك";
     if (o.status === "paid" || (o.status === "price_sent" && o.price_approved_at)) x.btns = btn("delivering", o.id, "خرجت للتوصيل");
     if (o.status === "cancelled") x.note = "الطلب ملغي، لا تشتري ولا توصل";
@@ -429,6 +440,14 @@ async function driverAct(b) {
     if (error) flash($("#dm"), say(error), false); else $("#dm").innerHTML = "";
     return loadDriver();
   }
+  if (act === "release") {
+    const reason = prompt("وش سبب الاعتذار؟ يرجع الطلب لمندوب آخر، والسبب يوصل للإدارة");
+    if (reason === null) return;
+    b.disabled = true;
+    const { error } = await sb.rpc("driver_release_order", { p_order_id: id, p_reason: reason.trim() });
+    flash($("#dm"), error ? say(error) : "تم الاعتذار، والطلب رجع للطلبات الجديدة", !error);
+    return loadDriver();
+  }
   let patch = { status: act };
   if (act === "price" || act === "delivered") {
     const kind = act === "price" ? "invoice" : "delivery";
@@ -451,18 +470,22 @@ async function driverAct(b) {
 
 /* ---------- admin ---------- */
 function adminView() {
-  app.innerHTML = '<div id="am"></div><div id="drivers"></div><div class="stats"><div class="stat"><b id="c1">0</b><span>كل الطلبات</span></div><div class="stat"><b id="c2">0</b><span>بانتظار مندوب</span></div><div class="stat"><b id="c3">0</b><span>تم التوصيل</span></div></div>' +
+  app.innerHTML = '<div id="am"></div><div id="rels"></div><div id="drivers"></div><div class="stats"><div class="stat"><b id="c1">0</b><span>كل الطلبات</span></div><div class="stat"><b id="c2">0</b><span>بانتظار مندوب</span></div><div class="stat"><b id="c3">0</b><span>تم التوصيل</span></div></div>' +
     '<div class="row" style="margin-bottom:10px"><h2 style="margin:0">كل الطلبات</h2><button class="ghost" id="rf">تحديث</button></div><div id="list"></div>';
   $("#rf").onclick = loadAdmin; loadAdmin(); timer = setInterval(loadAdmin, 10000);
 }
 async function loadAdmin() {
-  const [o, p, d] = await Promise.all([sb.from("orders").select("*").order("created_at", { ascending: false }), sb.from("profiles").select("id, full_name, role"), sb.from("driver_settings").select("driver_id, approval_status")]);
+  const [o, p, d, w, c] = await Promise.all([sb.from("orders").select("*").order("created_at", { ascending: false }), sb.from("profiles").select("id, full_name, role"), sb.from("driver_settings").select("driver_id, approval_status"), sb.rpc("wallet_balances"), sb.from("order_cancellations").select("*").eq("review_status", "pending").order("cancelled_at")]);
   const bad = o.error || d.error;
   if (bad) return flash($("#list"), bad.message, false);
   const names = {}; (p.data || []).forEach((x) => (names[x.id] = x.full_name || x.role));
+  const bal = {}; (w.data || []).forEach((x) => (bal[x.driver_id] = x.balance));
+  $("#rels").innerHTML = (c.data || []).length ? '<div class="card"><h2>اعتذارات المناديب</h2>' + c.data.map((x) =>
+    '<div style="margin-top:12px"><b>' + esc(names[x.driver_id] || "مندوب") + "</b> · الطلب #" + esc(x.order_id.slice(0, 6)) + '<div class="m">' + esc(when(x.cancelled_at)) + "</div><div>السبب: " + esc(x.reason) + "</div>" +
+    '<div class="btns">' + btn("rel-approved", x.id, "عذر مقبول", "ghost") + btn("rel-rejected", x.id, "غير مقبول", "ghost") + "</div></div>").join("") + "</div>" : "";
   const state = { pending: "بانتظار الاعتماد", approved: "معتمد", rejected: "مرفوض", suspended: "موقوف" };
   $("#drivers").innerHTML = '<div class="card"><h2>المناديب</h2>' + (d.data.map((x) =>
-    '<div class="row" style="margin-top:10px"><span>' + esc(names[x.driver_id] || "مندوب") + " (" + state[x.approval_status] + ")</span>" +
+    '<div class="row" style="margin-top:10px"><span>' + esc(names[x.driver_id] || "مندوب") + " (" + state[x.approval_status] + ')<br><small>المحفظة: <span dir="ltr">' + (w.error ? "—" : sar(bal[x.driver_id] || 0)) + "</span></small></span>" +
     (x.approval_status === "approved" ? btn("suspended", x.driver_id, "إيقاف", "ghost") : btn("approved", x.driver_id, "اعتماد", "ghost")) + "</div>").join("") || "لا توجد طلبات انضمام.") + "</div>";
   $("#c1").textContent = o.data.length;
   $("#c2").textContent = o.data.filter((x) => x.status === "pending").length;
@@ -471,7 +494,8 @@ async function loadAdmin() {
   loadThumbs();
   bind(async (b) => {
     b.disabled = true;
-    const { error } = await sb.rpc("admin_review_driver", { p_driver_id: b.dataset.id, p_decision: b.dataset.act });
+    const act = b.dataset.act;
+    const { error } = act.startsWith("rel-") ? await sb.rpc("admin_review_cancellation", { p_id: b.dataset.id, p_decision: act.slice(4) }) : await sb.rpc("admin_review_driver", { p_driver_id: b.dataset.id, p_decision: b.dataset.act });
     if (error) flash($("#am"), say(error), false);
     loadAdmin();
   });

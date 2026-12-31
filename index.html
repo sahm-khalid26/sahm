@@ -73,6 +73,7 @@ Object.assign(ERRORS, {CHAT_CLOSED:"المحادثة مقفلة",SUBSTITUTE_PEND
 Object.assign(ERRORS, {INVOICE_PHOTO_REQUIRED:"ارفع صورة الفاتورة أولًا", DELIVERY_PHOTO_REQUIRED:"ارفع صورة التسليم أولًا"});
 Object.assign(ERRORS, {ORDER_NOT_CANCELLABLE:"ما تقدر تلغي الحين، المندوب بدأ الشراء أو الطلب انتهى", BAD_STATUS:"حالة الطلب تغيّرت، شف الحالة الجديدة"});
 Object.assign(ERRORS, {REASON_REQUIRED:"اكتب سبب الاعتذار", ORDER_NOT_RELEASABLE:"ما تقدر تعتذر بعد إرسال الفاتورة", ALREADY_RELEASED:"اعتذرت عن هذا الطلب من قبل", CANCELLATION_REVIEW_PENDING:"اعتذارك بانتظار مراجعة الإدارة، بعدها تقدر تغير المنطقة", ALREADY_REVIEWED:"تمت مراجعة هذا الاعتذار"});
+Object.assign(ERRORS, {INVALID_AMOUNT:"أدخل مبلغ صحيح", AMOUNT_EXCEEDS_DUE:"المبلغ أكبر من المستحق على المندوب"});
 const say = (e) => ERRORS[e.message] || e.message;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const when = (d) => new Date(d).toLocaleString("ar-SA-u-ca-gregory", {dateStyle:"medium", timeStyle:"short"});
@@ -343,10 +344,12 @@ async function loadSettings() {
   };
 }
 async function loadWallet() {
-  const { data, error } = await sb.rpc("wallet_balances");
+  const [{ data, error }, h] = await Promise.all([sb.rpc("wallet_balances"),
+    sb.from("wallet_entries").select("kind, amount, method, order_id, created_at").eq("driver_id", me.id).order("created_at", { ascending: false }).limit(5)]);
   if (error || !$("#wal")) return;
   const w = data.find((x) => x.driver_id === me.id);
-  $("#wal").innerHTML = '<div class="card"><div class="row"><b>محفظتي</b><b dir="ltr">' + sar(w ? w.balance : 0) + '</b></div><div class="m">عمولة سهم 20% من رسوم التوصيل، وتنخصم بعد كل توصيل</div></div>';
+  $("#wal").innerHTML = '<div class="card"><div class="row"><b>محفظتي</b><b dir="ltr">' + sar(w ? w.balance : 0) + '</b></div><div class="m">عمولة سهم 20% من رسوم التوصيل، وتنخصم بعد كل توصيل</div>' +
+    (h.data || []).map((x) => '<div class="row m"><span>' + (x.kind === "payment" ? "✅ سداد " + (x.method === "cash" ? "كاش" : "تحويل") : "عمولة الطلب #" + esc((x.order_id || "").slice(0, 6))) + " · " + esc(when(x.created_at)) + '</span><span dir="ltr">' + sar(x.amount) + "</span></div>").join("") + "</div>";
 }
 async function loadDriver() {
   await loadSettings();
@@ -486,6 +489,7 @@ async function loadAdmin() {
   const state = { pending: "بانتظار الاعتماد", approved: "معتمد", rejected: "مرفوض", suspended: "موقوف" };
   $("#drivers").innerHTML = '<div class="card"><h2>المناديب</h2>' + (d.data.map((x) =>
     '<div class="row" style="margin-top:10px"><span>' + esc(names[x.driver_id] || "مندوب") + " (" + state[x.approval_status] + ')<br><small>المحفظة: <span dir="ltr">' + (w.error ? "—" : sar(bal[x.driver_id] || 0)) + "</span></small></span>" +
+    (bal[x.driver_id] < 0 ? btn("pay", x.driver_id, "تسجيل سداد", "ghost") : "") +
     (x.approval_status === "approved" ? btn("suspended", x.driver_id, "إيقاف", "ghost") : btn("approved", x.driver_id, "اعتماد", "ghost")) + "</div>").join("") || "لا توجد طلبات انضمام.") + "</div>";
   $("#c1").textContent = o.data.length;
   $("#c2").textContent = o.data.filter((x) => x.status === "pending").length;
@@ -493,8 +497,26 @@ async function loadAdmin() {
   $("#list").innerHTML = o.data.length ? o.data.map((x) => orderCard(x, { who: "العميل: " + (names[x.customer_id] || "—") + " · المندوب: " + (x.driver_id ? names[x.driver_id] || "—" : "لم يُسند بعد") })).join("") : '<div class="empty">لا توجد طلبات.</div>';
   loadThumbs();
   bind(async (b) => {
-    b.disabled = true;
     const act = b.dataset.act;
+    if (act === "pay") {
+      const id = b.dataset.id, due = -bal[id];
+      const raw = prompt("كم المبلغ اللي استلمته؟ المستحق " + sar(due), due.toFixed(2));
+      if (raw === null) return;
+      const amount = num(raw);
+      if (!(amount > 0) || amount > due) return flash($("#am"), say({ message: amount > due ? "AMOUNT_EXCEEDS_DUE" : "INVALID_AMOUNT" }), false);
+      const way = prompt("طريقة السداد: اكتب 1 للكاش أو 2 للتحويل", "1");
+      if (way === null) return;
+      const method = { 1: "cash", 2: "transfer" }[num(way)];
+      if (!method) return flash($("#am"), "اكتب 1 أو 2", false);
+      if (!confirm("تسجيل سداد " + sar(amount) + (method === "cash" ? " كاش" : " تحويل") + " من " + (names[id] || "المندوب") + "؟")) return;
+      b.disabled = true;
+      const args = { p_driver_id: id, p_amount: amount, p_method: method, p_request_id: crypto.randomUUID() };
+      let res = await sb.rpc("admin_record_payment", args);
+      if (res.error && !res.error.code) res = await sb.rpc("admin_record_payment", args);
+      flash($("#am"), res.error ? say(res.error) : "تم تسجيل السداد", !res.error);
+      return loadAdmin();
+    }
+    b.disabled = true;
     const { error } = act.startsWith("rel-") ? await sb.rpc("admin_review_cancellation", { p_id: b.dataset.id, p_decision: act.slice(4) }) : await sb.rpc("admin_review_driver", { p_driver_id: b.dataset.id, p_decision: b.dataset.act });
     if (error) flash($("#am"), say(error), false);
     loadAdmin();

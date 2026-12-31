@@ -279,7 +279,7 @@ function showRegister() {
     if (!name || !email || password.length < 6) return flash($("#rm"), "أكمل البيانات، وكلمة المرور 6 أحرف على الأقل", false);
     $("#create").disabled = true;
     const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name: name, role } } });
-    if (error) { $("#create").disabled = false; return flash($("#rm"), "تعذر إنشاء الحساب: " + error.message, false); }
+    if (error) { $("#create").disabled = false; return flash($("#rm"), error.code === "user_already_exists" || /already registered/i.test(error.message) ? "هذا الإيميل مسجّل من قبل. ارجع وسجّل دخولك" : "تعذر إنشاء الحساب: " + error.message, false); }
     if (!data.session) { $("#create").disabled = false; return flash($("#rm"), "الحساب انشأ، بس Supabase يطلب تأكيد الإيميل. اطفيه من Authentication ← Providers ← Email ← Confirm email ثم جرب الدخول.", false); }
     const { error: pe } = await sb.from("profiles").insert({ id: data.user.id, role, full_name: name });
     if (pe) { $("#create").disabled = false; return flash($("#rm"), "تعذر إنشاء الملف الشخصي: " + pe.message, false); }
@@ -302,7 +302,7 @@ async function start() {
   clearInterval(timer);
   if (p.role === "customer") customerView();
   else if (p.role === "driver") driverView();
-  else adminView();
+  else if (await adminCode()) adminView();
   checkUnread();
 }
 
@@ -616,6 +616,65 @@ async function driverAct(b) {
   const { error } = await sb.from("orders").update(patch).eq("id", id).select();
   if (error) flash($("#dm"), say(error), false); else $("#dm").innerHTML = "";
   loadDriver();
+}
+
+/* ---------- admin second step (code from the authenticator app) ---------- */
+const MFA_KEY = "sahm-mfa-setup";
+async function adminCode() {
+  const uid = me.id, back = () => !me || me.id !== uid;
+  const lvl = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (lvl.data && lvl.data.currentLevel === "aal2") { try { sessionStorage.removeItem(MFA_KEY); } catch {} return true; }
+  const { data, error } = await sb.auth.mfa.listFactors();
+  if (back()) return false;
+  if (error) {
+    app.innerHTML = '<div class="card"><h2>تعذر التحقق</h2><div id="mm"></div><button class="main" id="mr">حاول مرة ثانية</button></div>';
+    flash($("#mm"), error.message, false); $("#mr").onclick = start; return false;
+  }
+  const ready = data.totp.find((f) => f.status === "verified");
+  if (ready) { codeForm(ready.id, '<h2>رمز التحقق</h2><div>افتح تطبيق Authenticator، واكتب رقم «سهم» المكوّن من 6 خانات.</div>'); return false; }
+  let s = null;
+  try { s = JSON.parse(sessionStorage.getItem(MFA_KEY)); } catch {}
+  const open = data.all.filter((f) => f.factor_type === "totp" && f.status !== "verified");
+  if (!s || s.uid !== uid || !open.some((f) => f.id === s.id)) {
+    app.innerHTML = '<div class="card"><h2>حماية حساب الأدمن</h2><div>أضف رمز من جوالك مع كلمة المرور. تسويها مرة وحدة بس.</div><div id="mm"></div><button class="main" id="mb">ابدأ</button></div>';
+    $("#mb").onclick = async () => {
+      $("#mb").disabled = true;
+      for (const f of open) await sb.auth.mfa.unenroll({ factorId: f.id });
+      const e = await sb.auth.mfa.enroll({ factorType: "totp", friendlyName: "sahm-admin", issuer: "Sahm" });
+      if (e.error) { $("#mb").disabled = false; return flash($("#mm"), e.error.message, false); }
+      s = { uid, id: e.data.id, secret: e.data.totp.secret, qr: e.data.totp.qr_code };
+      try { sessionStorage.setItem(MFA_KEY, JSON.stringify(s)); } catch {}
+      setupForm(s);
+    };
+    return false;
+  }
+  setupForm(s);
+  return false;
+}
+function setupForm(s) {
+  const svg = s.qr.slice(s.qr.indexOf(",") + 1);
+  codeForm(s.id, '<h2>حماية حساب الأدمن</h2><div><b>1.</b> انسخ المفتاح:</div><div class="money" dir="ltr" style="word-break:break-all;display:block;text-align:center" id="mk">' + esc(s.secret) + '</div>' +
+    '<button class="main ghost" id="mc">نسخ المفتاح</button>' +
+    '<div style="margin-top:14px"><b>2.</b> افتح تطبيق Authenticator، اضغط +، ثم «إدخال مفتاح الإعداد». الاسم: سهم، والصق المفتاح.</div>' +
+    '<details style="margin-top:10px"><summary>معك جهاز ثاني؟ امسح هذا الرمز بدل النسخ</summary><img alt="QR" style="width:200px;display:block;margin:10px auto;background:#fff" src="data:image/svg+xml;utf-8,' + encodeURIComponent(svg).replace(/'/g, "%27") + '"></details>' +
+    '<div style="margin-top:14px"><b>3.</b> ارجع هنا واكتب الرقم اللي يطلع لك:</div>');
+  $("#mc").onclick = async () => {
+    try { await navigator.clipboard.writeText(s.secret); $("#mc").textContent = "✅ انتسخ"; }
+    catch { getSelection().selectAllChildren($("#mk")); $("#mc").textContent = "اضغط مطوّل على المفتاح وانسخه"; }
+  };
+}
+function codeForm(factorId, head) {
+  app.innerHTML = '<div class="card">' + head + '<input id="mi" inputmode="numeric" autocomplete="one-time-code" maxlength="7" dir="ltr" style="text-align:center;font-size:24px;letter-spacing:6px;margin-top:12px" placeholder="000000"><div id="mm"></div><button class="main" id="mg">تأكيد</button></div>';
+  const go = async () => {
+    const code = $("#mi").value.replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 1632).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 1776).replace(/\D/g, "");
+    if (code.length !== 6) return flash($("#mm"), "اكتب 6 أرقام", false);
+    $("#mg").disabled = true;
+    const { error } = await sb.auth.mfa.challengeAndVerify({ factorId, code });
+    if (error) { $("#mg").disabled = false; $("#mi").value = ""; return flash($("#mm"), error.code === "mfa_verification_failed" || /invalid.*code/i.test(error.message) ? "الرقم غلط أو انتهى وقته، اكتب الرقم الجديد" : error.message, false); }
+    start();
+  };
+  $("#mg").onclick = go;
+  $("#mi").onkeydown = (e) => { if (e.key === "Enter") go(); };
 }
 
 /* ---------- admin ---------- */

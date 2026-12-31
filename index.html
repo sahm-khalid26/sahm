@@ -677,14 +677,48 @@ function codeForm(factorId, head) {
   $("#mi").onkeydown = (e) => { if (e.key === "Enter") go(); };
 }
 
+/* ---------- admin password change ---------- */
+const digits = (v) => v.replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 1632).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 1776).replace(/\D/g, "");
+async function passwordForm() {
+  clearInterval(timer);
+  const { data: { user } } = await sb.auth.getUser();
+  if (!user) return showLogin();
+  app.innerHTML = '<form class="card" id="pf"><h2>تغيير كلمة المرور</h2><div>12 حرف أو أكثر، وما استخدمتها في مكان ثاني.</div>' +
+    '<input type="email" autocomplete="username" value="' + esc(user.email) + '" readonly style="display:none">' +
+    '<label>كلمة المرور الجديدة</label><input id="p1" type="password" autocomplete="new-password" dir="ltr">' +
+    '<label>اكتبها مرة ثانية</label><input id="p2" type="password" autocomplete="new-password" dir="ltr">' +
+    '<label>الرقم من Authenticator</label><input id="pc" inputmode="numeric" autocomplete="one-time-code" maxlength="7" dir="ltr" placeholder="000000">' +
+    '<div id="pe"></div><button class="main" id="ps">حفظ</button><button type="button" class="main ghost" id="pb">رجوع</button></form>';
+  $("#pb").onclick = start;
+  $("#pf").onsubmit = async (e) => {
+    e.preventDefault();
+    const box = $("#pe"), pw = $("#p1").value, code = digits($("#pc").value);
+    if (pw.length < 12) return flash(box, "كلمة المرور قصيرة، اكتب 12 حرف أو أكثر", false);
+    if (pw !== $("#p2").value) return flash(box, "الكلمتين مو متطابقة", false);
+    if (code.length !== 6) return flash(box, "اكتب الرقم من Authenticator، 6 أرقام", false);
+    const stop = (t) => { $("#ps").disabled = false; $("#pc").value = ""; flash(box, t, false); };
+    $("#ps").disabled = true;
+    const l = await sb.auth.mfa.listFactors(), f = l.data && l.data.totp.find((x) => x.status === "verified");
+    if (!f) return stop(l.error ? l.error.message : "الرمز غير مفعّل على حسابك");
+    const v = await sb.auth.mfa.challengeAndVerify({ factorId: f.id, code });
+    if (v.error) return stop(v.error.code === "mfa_verification_failed" || /invalid.*code/i.test(v.error.message) ? "الرقم غلط أو انتهى وقته، اكتب الرقم الجديد" : v.error.message);
+    const { error } = await sb.auth.updateUser({ password: pw });
+    if (error) return stop(error.code === "same_password" ? "هذي نفس كلمة المرور الحالية، اختر غيرها" : error.code === "weak_password" ? "كلمة المرور ضعيفة، اختر أقوى منها" : "ما تغيّرت: " + error.message);
+    const o = await sb.auth.signOut({ scope: "others" });
+    app.innerHTML = '<div class="card"><h2>✅ تغيّرت كلمة المرور</h2><div>احفظها في مكان آمن.' + (o.error ? "" : " وانقفل حسابك في أي جهاز ثاني كان داخل.") + '</div><button class="main" id="pk">رجوع للوحة</button></div>';
+    $("#pk").onclick = start;
+  };
+}
+
 /* ---------- admin ---------- */
 function adminView() {
   app.innerHTML = '<div id="am"></div><div id="rels"></div><div id="drivers"></div><div class="stats"><div class="stat"><b id="c1">0</b><span>كل الطلبات</span></div><div class="stat"><b id="c2">0</b><span>بانتظار مندوب</span></div><div class="stat"><b id="c3">0</b><span>تم التوصيل</span></div></div>' +
-    '<div class="row" style="margin-bottom:10px"><h2 style="margin:0">كل الطلبات</h2><button class="ghost" id="rf">تحديث</button></div><div id="list"></div>';
-  $("#rf").onclick = loadAdmin; loadAdmin(); timer = setInterval(loadAdmin, 10000);
+    '<button class="main ghost" id="chpw" style="margin:0 0 16px">🔒 تغيير كلمة المرور</button><div class="row" style="margin-bottom:10px"><h2 style="margin:0">كل الطلبات</h2><button class="ghost" id="rf">تحديث</button></div><div id="list"></div>';
+  $("#chpw").onclick = passwordForm; $("#rf").onclick = loadAdmin; loadAdmin(); timer = setInterval(loadAdmin, 10000);
 }
 async function loadAdmin() {
   const [o, p, d, w, c, r, f] = await Promise.all([sb.from("orders").select("*").order("created_at", { ascending: false }), sb.from("profiles").select("id, full_name, role"), sb.from("driver_settings").select("driver_id, approval_status"), sb.rpc("wallet_balances"), sb.from("order_cancellations").select("*").order("cancelled_at", { ascending: false }).limit(200), sb.rpc("admin_fee_report"), sb.from("delivery_fee_offers").select("*").order("created_at").limit(1000)]);
+  if (!$("#c1")) return;
   const bad = o.error || d.error;
   if (bad) return flash($("#list"), bad.message, false);
   const names = {}; (p.data || []).forEach((x) => (names[x.id] = x.full_name || x.role));

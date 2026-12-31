@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>سهم</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<meta name="apple-mobile-web-app-title" content="سهم">
+<meta name="theme-color" content="#101114">
 <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;700;800&display=swap" rel="stylesheet">
 <style>
 :root{--y:#F5C842;--k:#101114;--bg:#F3F4F6;--card:#fff;--line:#E2E4E8;--mut:#6B7280}
@@ -38,6 +42,7 @@ button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:13px 16p
 .stat b{display:block;font-size:28px}.stat span{color:var(--mut);font-size:14px}
 .empty{border:2px dashed var(--line);border-radius:16px;padding:28px;text-align:center;color:var(--mut)}
 .hide{display:none}
+#alert,#photo{position:fixed;inset:0;background:#000a;z-index:30;display:flex;align-items:center;justify-content:center;padding:18px}#alert .card{width:100%;max-width:460px;margin:0}#photo img{max-width:100%;max-height:100%;border-radius:12px}
 #chat{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;z-index:20;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
 #chat .top,#chat .foot{background:#fff;padding:10px 14px}
 #msgs{flex:1;overflow-y:auto;padding:14px}
@@ -72,8 +77,9 @@ const ERRORS = {DRIVER_NOT_APPROVED:"حسابك غير معتمد",DRIVER_NOT_AP
 Object.assign(ERRORS, {CHAT_CLOSED:"المحادثة مقفلة",SUBSTITUTE_PENDING:"فيه بديل ما رد عليه العميل",ALREADY_ANSWERED:"تم الرد على هذا البديل",SUBSTITUTE_NOT_ALLOWED:"البديل يكون قبل الفاتورة وببيانات صحيحة"});
 Object.assign(ERRORS, {INVOICE_PHOTO_REQUIRED:"ارفع صورة الفاتورة أولًا", DELIVERY_PHOTO_REQUIRED:"ارفع صورة التسليم أولًا"});
 Object.assign(ERRORS, {ORDER_NOT_CANCELLABLE:"ما تقدر تلغي الحين، المندوب بدأ الشراء أو الطلب انتهى", BAD_STATUS:"حالة الطلب تغيّرت، شف الحالة الجديدة"});
-Object.assign(ERRORS, {REASON_REQUIRED:"اكتب سبب الاعتذار", ORDER_NOT_RELEASABLE:"ما تقدر تعتذر بعد إرسال الفاتورة", ALREADY_RELEASED:"اعتذرت عن هذا الطلب من قبل", CANCELLATION_REVIEW_PENDING:"اعتذارك بانتظار مراجعة الإدارة، بعدها تقدر تغير المنطقة", ALREADY_REVIEWED:"تمت مراجعة هذا الاعتذار"});
+Object.assign(ERRORS, {REASON_REQUIRED:"اكتب سبب الاعتذار", ORDER_NOT_RELEASABLE:"ما تقدر تعتذر بعد ما خرجت للتوصيل", ALREADY_RELEASED:"اعتذرت عن هذا الطلب من قبل", CANCELLATION_REVIEW_PENDING:"اعتذارك بانتظار مراجعة الإدارة، بعدها تقدر تغير المنطقة", ALREADY_REVIEWED:"تمت مراجعة هذا الاعتذار"});
 Object.assign(ERRORS, {INVALID_AMOUNT:"أدخل مبلغ صحيح", AMOUNT_EXCEEDS_DUE:"المبلغ أكبر من المستحق على المندوب"});
+Object.assign(ERRORS, {FEE_LOCKED:"سعر التوصيل مقفل وما يتغيّر", FEE_NOT_AGREED:"اتفق مع العميل على سعر التوصيل أول", INVALID_FEE:"أدخل سعر توصيل صحيح", OWN_OFFER:"ما تقدر توافق على عرضك، انتظر الطرف الثاني", OFFER_NOT_PENDING:"العرض تغيّر، شف آخر عرض", DRIVER_OFFERS_FIRST:"انتظر المندوب يقدم سعره أول", TOO_MANY_OFFERS:"وصلتوا الحد الأعلى لعدد العروض", ORDER_NOT_EDITABLE:"ما تقدر تعدل الطلب الحين"});
 const say = (e) => ERRORS[e.message] || e.message;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const when = (d) => new Date(d).toLocaleString("ar-SA-u-ca-gregory", {dateStyle:"medium", timeStyle:"short"});
@@ -85,6 +91,59 @@ const zoneOptions = (sel) => '<option value="">اختر المنطقة</option>'
 
 function flash(el, text, ok) { el.innerHTML = '<div class="msg ' + (ok ? "ok" : "err") + '">' + esc(text) + "</div>"; }
 
+/* ---------- delivery fee agreement ---------- */
+function money(v) {
+  const t = String(v ?? "").trim().replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace("٫", ".").replace(/٬/g, ",");
+  const n = /^\d{1,3}(,\d{3})+(\.\d{1,2})?$/.test(t) ? t.replace(/,/g, "") : t;
+  return /^\d+(\.\d{1,2})?$/.test(n) && Number(n) > 0 ? Number(n) : NaN;
+}
+function askMoney(text, start = "") {
+  let msg = text;
+  for (;;) {
+    const raw = prompt(msg, start);
+    if (raw === null) return null;
+    const n = money(raw);
+    if (n > 0) return n;
+    msg = "الرقم غير صحيح، مثال: 25 أو 25.50\n" + text;
+  }
+}
+async function loadOffers(list) {
+  const ids = list.filter((o) => o.status === "accepted").map((o) => o.id);
+  if (!ids.length) return [];
+  const { data } = await sb.from("delivery_fee_offers").select("*").in("order_id", ids).order("created_at", { ascending: false });
+  return data || [];
+}
+function feeView(o, offers) {
+  const list = offers.filter((f) => f.order_id === o.id && f.driver_id === o.driver_id);
+  const p = list.find((f) => f.status === "pending"), driver = me.role === "driver", other = driver ? "العميل" : "المندوب";
+  const notes = [], btns = [];
+  if (o.fee_agreed_at) notes.push("✅ سعر التوصيل المتفق عليه: " + sar(o.delivery_fee));
+  if (p && p.offered_by === me.id) notes.push("⏳ عرضك " + sar(p.amount) + " بانتظار رد " + other);
+  else if (p) {
+    notes.push("💬 عرض " + other + " للتوصيل: " + sar(p.amount));
+    btns.push(btn("fee-yes", p.id, "موافق على " + sar(p.amount)), btn("fee-no", p.id, "رفض العرض", "main ghost"));
+  } else if (!o.fee_agreed_at) notes.push(driver ? "قدّم سعر التوصيل للعميل" : "بانتظار المندوب يقدم سعر التوصيل");
+  if (driver || list.length) btns.push(btn("fee-new", o.id, driver && !list.length ? "تقديم سعر التوصيل" : "اقتراح سعر ثاني", driver && !list.length ? "main" : "main ghost"));
+  return { note: notes.join("\n"), btns: btns.join("") };
+}
+async function feeAct(b, box) {
+  const act = b.dataset.act, id = b.dataset.id;
+  if (!act.startsWith("fee-")) return false;
+  let res;
+  if (act === "fee-new") {
+    const n = askMoney("كم سعر التوصيل المقترح؟ (ر.س)");
+    if (n === null) return true;
+    b.disabled = true;
+    res = await sb.rpc("propose_delivery_fee", { p_order_id: id, p_amount: n });
+  } else {
+    b.disabled = true;
+    res = await sb.rpc("respond_delivery_fee", { p_offer_id: id, p_approve: act === "fee-yes" });
+  }
+  if (res.error) flash($(box), say(res.error), false); else $(box).innerHTML = "";
+  return true;
+}
+const STAGE = { accepted: "قبل التسوق", shopping: "أثناء التسوق", price_sent: "بعد إرسال الفاتورة", paid: "بعد الدفع" };
+
 function orderCard(o, extra = {}) {
   const total = o.status === "price_sent" ? '<div class="t">الإجمالي: ' + sar(Number(o.items_cost) + Number(o.delivery_fee)) + "</div>" : "";
   return '<div class="card order"><div class="row"><b>#' + esc(o.id.slice(0, 6)) + '</b><span class="badge s-' + esc(o.status) + '">' + esc(STATUS[o.status] || o.status) + "</span></div>" +
@@ -93,10 +152,10 @@ function orderCard(o, extra = {}) {
     '<div class="m">🕒 ' + esc(when(o.created_at)) + "</div>" +
     (extra.who ? '<div class="m">' + esc(extra.who) + "</div>" : "") +
     '<div class="money"><span>المشتريات: ' + sar(o.items_cost) + "</span><span>التوصيل: " + sar(o.delivery_fee) + "</span></div>" + total +
-    (extra.note ? '<div class="msg ok">' + esc(extra.note) + "</div>" : "") +
+    (extra.html || "") + (extra.note ? '<div class="msg ok" style="white-space:pre-wrap">' + esc(extra.note) + "</div>" : "") +
     '<div data-photos="' + esc(o.id) + '"></div>' +
     (extra.btns ? '<div class="btns">' + extra.btns + "</div>" : "") +
-    (o.driver_id && o.status !== "pending" ? '<button class="main ghost chatbtn" data-chat="' + esc(o.id) + '">' + chatLabel(o.id) + '</button>' : "") + "</div>";
+    (o.driver_id && o.status !== "pending" && me.role !== "admin" ? '<button class="main ghost chatbtn" data-chat="' + esc(o.id) + '">' + chatLabel(o.id) + '</button>' : "") + "</div>";
 }
 
 /* ---------- chat ---------- */
@@ -144,9 +203,7 @@ function openChat(orderId) {
   el.id = "chat";
   el.innerHTML = '<div class="top row"><b>محادثة الطلب #' + esc(orderId.slice(0, 6)) + '</b><button class="ghost" id="cx">إغلاق</button></div>' +
     '<div id="msgs"></div><div class="foot"><div id="ce"></div>' +
-    '<div id="cbox" class="hide"><div class="line"><input id="ct" maxlength="1000" placeholder="اكتب رسالتك"><button id="cs" class="main" style="width:auto;margin:0">إرسال</button></div>' +
-    '<button id="sub" class="main ghost hide">طلب موافقة على بديل</button>' +
-    '<div id="sf" class="hide"><input id="sn" maxlength="1000" placeholder="اسم المنتج البديل"><div class="line"><input id="sp" inputmode="decimal" placeholder="سعر الحبة"><input id="sq" inputmode="numeric" placeholder="الكمية"></div><button id="ss" class="main">إرسال البديل</button></div></div>' +
+    '<div id="cbox" class="hide"><div class="line"><input id="ct" maxlength="1000" placeholder="اكتب رسالتك: إضافة، حذف، استبدال، كمية..."><button id="cs" class="main" style="width:auto;margin:0">إرسال</button></div></div>' +
     '<div id="closed" class="empty hide"></div></div>';
   document.body.appendChild(el);
   let last = null;
@@ -157,30 +214,21 @@ function openChat(orderId) {
       sb.from("order_messages").select("*").eq("order_id", orderId).order("created_at")]);
     const bad = o.error || m.error;
     if (bad || !o.data) return flash(q("#ce"), bad ? bad.message : "الطلب غير متاح", false);
-    const st = o.data.status, before = st === "accepted" || st === "shopping";
-    const open = me.role !== "admin" && !["pending", "delivered", "cancelled"].includes(st);
+    const st = o.data.status;
+    const open = !["pending", "delivered", "cancelled"].includes(st);
     q("#cbox").classList.toggle("hide", !open);
     q("#closed").classList.toggle("hide", open);
-    q("#closed").textContent = me.role === "admin" ? "سجل للقراءة فقط" : "المحادثة مقفلة، وهذا سجلها";
-    q("#sub").classList.toggle("hide", !(me.role === "driver" && before));
-    if (!before) q("#sf").classList.add("hide");
+    q("#closed").textContent = st === "pending" ? "المحادثة تبدأ أول ما يستلم مندوب طلبك" : "المحادثة مقفلة، وهذا سجلها";
     markSeen(orderId, m.data);
-    const key = st + JSON.stringify(m.data);
+    const key = st + o.data.driver_id + JSON.stringify(m.data);
     if (key === last) return;
     last = key;
     q("#msgs").innerHTML = m.data.map((x) => {
-      const who = x.sender_id === me.id ? "أنت" : x.sender_id === o.data.customer_id ? "العميل" : "المندوب";
-      let body = esc(x.body);
-      if (x.kind === "substitute") {
-        body = "<b>🔁 بديل مقترح: " + body + "</b>\nسعر الحبة: " + sar(x.product_price) + " · الكمية: " + x.quantity + "\nالمجموع: " + sar(x.product_price * x.quantity) + "\n" +
-          (x.response ? (x.response === "approved" ? "✅ وافق العميل" : "❌ رفض العميل") + " · " + esc(when(x.responded_at)) : "⏳ بانتظار رد العميل");
-        if (!x.response && before && me.id === o.data.customer_id)
-          body += '<div class="line"><button class="main" data-yes="' + x.id + '">موافق</button><button class="main ghost" data-no="' + x.id + '">رفض</button></div>';
-      }
+      const side = x.sender_id === o.data.customer_id ? "العميل" : "المندوب";
+      const who = x.sender_id === me.id ? "أنت" : side + (x.sender_name ? " " + esc(x.sender_name) : "");
+      const body = esc(x.body);
       return '<div class="bub' + (x.sender_id === me.id ? " me" : "") + '">' + body + "<small>" + who + " · " + esc(when(x.created_at)) + "</small></div>";
     }).join("") || '<div class="empty">لا توجد رسائل.</div>';
-    el.querySelectorAll("[data-yes],[data-no]").forEach((b) => (b.onclick = () =>
-      run(b, "respond_substitute", { p_message_id: b.dataset.yes || b.dataset.no, p_approve: !!b.dataset.yes })));
     q("#msgs").scrollTop = q("#msgs").scrollHeight;
   }
   async function run(b, fn, args, done) {
@@ -192,17 +240,9 @@ function openChat(orderId) {
     load();
   }
   q("#cx").onclick = closeChat;
-  q("#sub").onclick = () => q("#sf").classList.toggle("hide");
   q("#cs").onclick = () => {
     const t = q("#ct").value.trim();
     if (t) run(q("#cs"), "send_message", { p_order_id: orderId, p_body: t }, () => (q("#ct").value = ""));
-  };
-  q("#ss").onclick = () => {
-    const name = q("#sn").value.trim(), price = num(q("#sp").value), qty = num(q("#sq").value);
-    if (!name || !(price > 0) || !(qty > 0) || !Number.isInteger(qty)) return flash(q("#ce"), "أدخل الاسم والسعر والكمية", false);
-    run(q("#ss"), "send_message", { p_order_id: orderId, p_body: name, p_price: price, p_qty: qty }, () => {
-      ["#sn", "#sp", "#sq"].forEach((s) => (q(s).value = "")); q("#sf").classList.add("hide");
-    });
   };
   load(); chatTimer = setInterval(load, 4000);
 }
@@ -210,7 +250,7 @@ document.addEventListener("click", (e) => { const b = e.target.closest("[data-ch
 
 /* ---------- login ---------- */
 function showLogin() {
-  clearInterval(timer); closeChat(); unread = {}; const nb = $("#note"); if (nb) nb.remove();
+  clearInterval(timer); closeChat(); clearPhotos(); const al = $("#alert"); if (al) al.remove(); unread = {}; const nb = $("#note"); if (nb) nb.remove();
   $("#out").classList.add("hide");
   $("#who").textContent = "طلبك يوصل لين عندك";
   app.innerHTML = '<div class="card"><h2>تسجيل الدخول</h2><label>الإيميل</label><input id="em" type="email" autocomplete="username" dir="ltr">' +
@@ -266,9 +306,56 @@ async function start() {
   checkUnread();
 }
 
+/* ---------- notifications while the app is closed ---------- */
+const pushOk = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+const isIos = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+async function pushSub() {
+  const reg = await navigator.serviceWorker.getRegistration();
+  return reg ? reg.pushManager.getSubscription() : null;
+}
+async function pushSave() {
+  const { data: key, error } = await sb.rpc("push_public_key");
+  if (error || !key) throw new Error("خدمة الإشعارات ما هي جاهزة، جرب بعد دقيقتين");
+  const reg = await navigator.serviceWorker.ready;
+  const raw = Uint8Array.from(atob(key.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+  let s = await reg.pushManager.getSubscription();
+  if (s && s.options && s.options.applicationServerKey) {
+    const cur = new Uint8Array(s.options.applicationServerKey);
+    if (cur.length !== raw.length || cur.some((v, i) => v !== raw[i])) { await s.unsubscribe(); s = null; }
+  }
+  if (!s) s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
+  const j = s.toJSON();
+  const res = await sb.rpc("save_push_subscription", { p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh.replace(/=+$/, ""), p_auth: j.keys.auth.replace(/=+$/, "") });
+  if (res.error) throw new Error(say(res.error));
+}
+async function pushOff() {
+  try { const s = pushOk && await pushSub(); if (s) await sb.rpc("remove_push_subscription", { p_endpoint: s.endpoint }); } catch {}
+}
+async function pushCard() {
+  const el = $("#push");
+  if (!el) return;
+  const box = (t, b) => { el.innerHTML = '<div class="card"><h2>🔔 إشعارات طلبك</h2><div>' + t + '</div><div id="pm"></div>' + (b ? '<button class="main" id="pon">تفعيل الإشعارات</button>' : "") + "</div>"; };
+  if (!pushOk) {
+    if (isIos && !navigator.standalone) box("عشان يوصلك إشعار إذا اعتذر المندوب وسهم مقفل: افتح الرابط في Safari، اضغط زر المشاركة، ثم «إضافة إلى الشاشة الرئيسية»، وافتح سهم من الأيقونة.");
+    return;
+  }
+  if (Notification.permission === "denied") return box("الإشعارات مقفلة لسهم. افتحها من إعدادات الجوال أو المتصفح.");
+  if (Notification.permission === "granted") {
+    try { await pushSave(); el.innerHTML = ""; return; }
+    catch (e) { box("ما قدرنا نفعّل الإشعارات.", true); flash($("#pm"), e.message, false); }
+  } else box("يوصلك إشعار إذا اعتذر المندوب، حتى لو سهم مقفل.", true);
+  $("#pon").onclick = async () => {
+    $("#pon").disabled = true;
+    const p = await Notification.requestPermission();
+    if (p === "default") { $("#pon").disabled = false; return; }
+    pushCard();
+  };
+}
+
 /* ---------- customer ---------- */
 function customerView() {
-  app.innerHTML = '<div class="card"><h2>طلب جديد</h2><label>تفاصيل الطلب</label><textarea id="it" placeholder="اكتب طلبك بالتفصيل..."></textarea>' +
+  app.innerHTML = '<div id="push"></div>' + '<div class="card"><h2>طلب جديد</h2><label>تفاصيل الطلب</label><textarea id="it" placeholder="اكتب طلبك بالتفصيل..."></textarea>' +
     '<label>المنطقة</label><select id="zn">' + zoneOptions() + "</select>" +
     '<div id="zlock" class="m hide">المنطقة تنقفل لين يخلص طلبك الحالي</div>' +
     '<label>عنوان التوصيل</label><input id="ad" placeholder="الحي، أقرب معلم..."><div id="fm"></div><button class="main" id="send">إرسال الطلب</button></div>' +
@@ -287,22 +374,58 @@ function customerView() {
     try { localStorage.setItem("sahm-zone-" + me.id, zone); } catch {}
     $("#it").value = ""; flash($("#fm"), "✅ تم إرسال طلبك", true); loadMine();
   };
-  loadMine(); timer = setInterval(loadMine, 10000);
+  pushCard(); loadMine(); timer = setInterval(loadMine, 10000);
+}
+let notices = [];
+async function loadNotices() {
+  const { data } = await sb.from("customer_notices").select("order_id, seen_at, created_at").order("created_at", { ascending: false }).limit(100);
+  notices = data || [];
+}
+function showNotice(orders) {
+  const n = notices.find((x) => !x.seen_at && orders.some((o) => o.id === x.order_id && !["delivered", "cancelled"].includes(o.status)));
+  const old = $("#alert");
+  if (old && n && old.dataset.key === n.order_id + n.created_at) return;
+  if (old) old.remove();
+  if (!n) return;
+  const o = orders.find((x) => x.id === n.order_id), can = ["pending", "accepted"].includes(o.status);
+  const el = document.createElement("div");
+  el.id = "alert"; el.dataset.key = n.order_id + n.created_at;
+  el.innerHTML = '<div class="card"><h2>المندوب اعتذر عن طلبك #' + esc(o.id.slice(0, 6)) + '</h2><div>طلبك محفوظ مثل ما كتبته، وجارٍ توجيهه لمندوب آخر. ما تحتاج تعيده.</div><div class="t" style="margin-top:8px">' + esc(o.items_text) + '</div><div id="ae"></div>' +
+    '<button class="main" id="aw">أنتظر مندوب آخر</button>' + (can ? '<button class="main ghost" id="ac">إلغاء الطلب</button>' : "") + "</div>";
+  document.body.appendChild(el);
+  const done = async () => { await sb.rpc("ack_order_notices", { p_order_id: o.id }); el.remove(); loadMine(); };
+  el.querySelector("#aw").onclick = (e) => { e.target.disabled = true; done(); };
+  if (can) el.querySelector("#ac").onclick = async (e) => {
+    if (!confirm("متأكد تبي تلغي الطلب؟")) return;
+    e.target.disabled = true;
+    const { error } = await sb.rpc("cancel_my_order", { p_order_id: o.id });
+    if (error) { e.target.disabled = false; return flash(el.querySelector("#ae"), say(error), false); }
+    flash($("#lm"), "تم إلغاء الطلب", true); done();
+  };
 }
 async function loadMine() {
   const { data, error } = await sb.from("orders").select("*").eq("customer_id", me.id).order("created_at", { ascending: false });
   if (error) return flash($("#list"), error.message, false);
+  const offers = await loadOffers(data);
+  await loadNotices();
+  if (!me || me.role !== "customer" || !$("#zn")) return;
+  showNotice(data);
   const busy = data.some((o) => !["delivered", "cancelled"].includes(o.status));
   if ($("#zn")) $("#zn").disabled = busy;
   if ($("#zlock")) $("#zlock").classList.toggle("hide", !busy);
   $("#list").innerHTML = data.length ? data.map((o) => {
-    if (["pending", "accepted"].includes(o.status)) return orderCard(o, { btns: btn("cancel", o.id, "إلغاء الطلب", "main ghost") });
+    if (o.status === "pending") return orderCard(o, { note: notices.some((n) => n.order_id === o.id) ? "المندوب اعتذر، وجارٍ توجيه طلبك لمندوب آخر. تقدر تنتظر أو تلغي" : "", btns: btn("cancel", o.id, "إلغاء الطلب", "main ghost") });
+    if (o.status === "accepted") {
+      const f = feeView(o, offers);
+      return orderCard(o, { note: f.note, btns: f.btns + btn("cancel", o.id, "إلغاء الطلب", "main ghost") });
+    }
     if (o.status !== "price_sent") return orderCard(o);
     if (o.price_approved_at) return orderCard(o, { note: "وافقت على الفاتورة، المندوب بيطلع لك" });
     return orderCard(o, { btns: btn("yes", o.id, "موافق") + btn("no", o.id, "رفض وإلغاء", "main ghost") });
   }).join("") : '<div class="empty">ما عندك طلبات حتى الآن.</div>';
   loadThumbs();
   bind(async (b) => {
+    if (await feeAct(b, "#lm")) return loadMine();
     if (b.dataset.act === "cancel") {
       if (!confirm("متأكد تبي تلغي الطلب؟")) return;
       b.disabled = true;
@@ -363,16 +486,21 @@ async function loadDriver() {
   $("#c1").textContent = fresh.length;
   $("#c2").textContent = mine.filter((o) => !["delivered", "cancelled"].includes(o.status)).length;
   $("#c3").textContent = mine.filter((o) => o.status === "delivered").length;
+  const offers = await loadOffers(mine);
   let html = fresh.map((o) => orderCard(o, { btns: btn("accept", o.id, "قبول الطلب") })).join("");
   html += mine.map((o) => {
     const x = {};
-    if (o.status === "accepted") x.btns = btn("shopping", o.id, "بدأت الشراء");
+    if (o.status === "accepted") {
+      const f = feeView(o, offers);
+      x.note = f.note;
+      x.btns = f.btns + (o.fee_agreed_at ? btn("shopping", o.id, "بدأت الشراء") : "");
+    }
     if (o.status === "shopping") x.btns = btn("price", o.id, "إرسال التكلفة للعميل");
-    if (["accepted", "shopping"].includes(o.status)) x.btns += btn("release", o.id, "الاعتذار عن الطلب", "main ghost");
     if (o.status === "price_sent" && !o.price_approved_at) x.note = "بانتظار موافقة العميل. لا تدفع ولا تتحرك";
     if (o.status === "paid" || (o.status === "price_sent" && o.price_approved_at)) x.btns = btn("delivering", o.id, "خرجت للتوصيل");
     if (o.status === "cancelled") x.note = "الطلب ملغي، لا تشتري ولا توصل";
     if (o.status === "delivering") x.btns = btn("delivered", o.id, "تم التوصيل واستلمت المبلغ");
+    if (["accepted", "shopping", "price_sent", "paid"].includes(o.status)) x.btns = (x.btns || "") + btn("release", o.id, "الاعتذار عن الطلب", "main ghost");
     return orderCard(o, x);
   }).join("");
   $("#list").innerHTML = html || '<div class="empty">لا توجد طلبات حالياً.</div>';
@@ -402,7 +530,7 @@ async function uploadPhoto(orderId, kind, file) {
   } while (blob.size > 1048576 && q > 0.4);
   if (blob.size > 1048576) throw new Error("الصورة كبيرة حتى بعد الضغط");
   const path = orderId + "/" + kind + "-" + Date.now() + ".jpg";
-  const { error: se } = await sb.storage.from("order-photos").upload(path, blob, { contentType: "image/jpeg" });
+  const { error: se } = await sb.storage.from("order-photos").upload(path, blob, { contentType: "image/jpeg", cacheControl: "0" });
   if (se) throw se;
   const { error: de } = await sb.from("order_photos").insert({ order_id: orderId, kind, path, uploaded_by: me.id });
   if (de) throw de;
@@ -413,30 +541,49 @@ async function pickAndUpload(orderId, kind) {
   if (!file) return null;
   return uploadPhoto(orderId, kind, file);
 }
+/* photos are downloaded with the signed-in account, so no shareable link exists; each one is fetched once */
+const photoCache = new Map();
+function clearPhotos() { photoCache.forEach((u) => u && URL.revokeObjectURL(u)); photoCache.clear(); const p = $("#photo"); if (p) p.remove(); }
+async function photoUrl(path) {
+  if (photoCache.has(path)) return photoCache.get(path);
+  const { data } = await sb.storage.from("order-photos").download(path);
+  if (!data) return null;
+  if (!photoCache.has(path)) photoCache.set(path, URL.createObjectURL(data));
+  return photoCache.get(path);
+}
+function openPhoto(url) {
+  const el = document.createElement("div");
+  el.id = "photo"; el.innerHTML = '<img alt="">';
+  el.querySelector("img").src = url;
+  el.onclick = () => el.remove();
+  document.body.appendChild(el);
+}
 async function loadThumbs() {
-  const els = document.querySelectorAll("[data-photos]");
+  const els = [...document.querySelectorAll("[data-photos]")];
   if (!els.length) return;
-  const ids = [...new Set([...els].map((e) => e.dataset.photos))];
-  const { data, error } = await sb.from("order_photos").select("order_id, kind, path").in("order_id", ids);
+  const { data, error } = await sb.from("order_photos").select("order_id, kind, path").in("order_id", [...new Set(els.map((e) => e.dataset.photos))]);
   if (error || !data) return;
+  const live = new Set(data.map((r) => r.path));
+  [...photoCache.keys()].forEach((p) => { if (!live.has(p)) { URL.revokeObjectURL(photoCache.get(p)); photoCache.delete(p); } });
   for (const el of els) {
-    const rows = data.filter((r) => r.order_id === el.dataset.photos);
-    el.innerHTML = "";
-    for (const r of rows) {
-      const { data: s } = await sb.storage.from("order-photos").createSignedUrl(r.path, 600);
-      if (!s) continue;
-      const wrap = document.createElement("a");
-      wrap.href = s.signedUrl;
-      wrap.target = "_blank";
+    const wraps = [];
+    for (const r of data.filter((x) => x.order_id === el.dataset.photos)) {
+      const url = await photoUrl(r.path);
+      if (!url) continue;
+      const wrap = document.createElement("div");
       wrap.innerHTML = '<img alt="" style="width:100%;max-height:160px;object-fit:cover;border-radius:12px;margin-top:8px;border:1px solid var(--line)">' +
         '<div class="m" style="margin-top:4px">' + (r.kind === "invoice" ? "📄 صورة فاتورة المتجر" : "📦 صورة التسليم") + "</div>";
-      wrap.querySelector("img").src = s.signedUrl;
-      el.appendChild(wrap);
+      wrap.querySelector("img").src = url;
+      wrap.onclick = () => openPhoto(url);
+      wraps.push(wrap);
     }
+    el.replaceChildren(...wraps);
   }
 }
 async function driverAct(b) {
   const id = b.dataset.id, act = b.dataset.act;
+  if (await feeAct(b, "#dm")) return loadDriver();
+  if (act === "shopping" && !confirm("بعد بدء الشراء ينقفل سعر التوصيل وما يتغيّر. تبدأ؟")) return;
   if (act === "accept") {
     b.disabled = true;
     const { error } = await sb.rpc("accept_order", { p_order_id: id });
@@ -444,11 +591,12 @@ async function driverAct(b) {
     return loadDriver();
   }
   if (act === "release") {
-    const reason = prompt("وش سبب الاعتذار؟ يرجع الطلب لمندوب آخر، والسبب يوصل للإدارة");
+    const reason = prompt("وش سبب الاعتذار؟ السبب يوصل للإدارة، ويرجع طلب العميل لمندوب آخر.\nتنبيه: أي مشتريات دفعتها من جيبك تبقى عليك بدون تعويض");
     if (reason === null) return;
     b.disabled = true;
     const { error } = await sb.rpc("driver_release_order", { p_order_id: id, p_reason: reason.trim() });
     flash($("#dm"), error ? say(error) : "تم الاعتذار، والطلب رجع للطلبات الجديدة", !error);
+    if (!error) closeChat();
     return loadDriver();
   }
   let patch = { status: act };
@@ -459,10 +607,9 @@ async function driverAct(b) {
     catch (e) { return flash($("#dm"), "تعذر رفع الصورة، الطلب ما تغيّر: " + (e.message || e), false); }
     if (!photo) return;
     if (act === "price") {
-      const cost = parseFloat(prompt("قيمة المشتريات (ر.س):"));
-      const fee = parseFloat(prompt("رسوم التوصيل (ر.س):"));
-      if (!(cost > 0) || !(fee >= 0)) return flash($("#dm"), "أدخل أرقاماً صحيحة بالإنجليزي", false);
-      patch = { items_cost: cost, delivery_fee: fee, status: "price_sent" };
+      const cost = askMoney("قيمة المشتريات حسب الفاتورة (ر.س)، بدون التوصيل:");
+      if (cost === null) return;
+      patch = { items_cost: cost, status: "price_sent" };
     }
   }
   b.disabled = true;
@@ -478,14 +625,27 @@ function adminView() {
   $("#rf").onclick = loadAdmin; loadAdmin(); timer = setInterval(loadAdmin, 10000);
 }
 async function loadAdmin() {
-  const [o, p, d, w, c] = await Promise.all([sb.from("orders").select("*").order("created_at", { ascending: false }), sb.from("profiles").select("id, full_name, role"), sb.from("driver_settings").select("driver_id, approval_status"), sb.rpc("wallet_balances"), sb.from("order_cancellations").select("*").eq("review_status", "pending").order("cancelled_at")]);
+  const [o, p, d, w, c, r, f] = await Promise.all([sb.from("orders").select("*").order("created_at", { ascending: false }), sb.from("profiles").select("id, full_name, role"), sb.from("driver_settings").select("driver_id, approval_status"), sb.rpc("wallet_balances"), sb.from("order_cancellations").select("*").order("cancelled_at", { ascending: false }).limit(200), sb.rpc("admin_fee_report"), sb.from("delivery_fee_offers").select("*").order("created_at").limit(1000)]);
   const bad = o.error || d.error;
   if (bad) return flash($("#list"), bad.message, false);
   const names = {}; (p.data || []).forEach((x) => (names[x.id] = x.full_name || x.role));
   const bal = {}; (w.data || []).forEach((x) => (bal[x.driver_id] = x.balance));
-  $("#rels").innerHTML = (c.data || []).length ? '<div class="card"><h2>اعتذارات المناديب</h2>' + c.data.map((x) =>
+  const opened = [...document.querySelectorAll("details[open]")].map((x) => x.id);
+  const review = { pending: "بانتظار المراجعة", approved: "عذر مقبول", rejected: "غير مقبول" };
+  const waiting = (c.data || []).filter((x) => x.review_status === "pending").reverse();
+  $("#rels").innerHTML = (waiting.length ? '<div class="card"><h2>اعتذارات المناديب</h2>' + waiting.map((x) =>
     '<div style="margin-top:12px"><b>' + esc(names[x.driver_id] || "مندوب") + "</b> · الطلب #" + esc(x.order_id.slice(0, 6)) + '<div class="m">' + esc(when(x.cancelled_at)) + "</div><div>السبب: " + esc(x.reason) + "</div>" +
-    '<div class="btns">' + btn("rel-approved", x.id, "عذر مقبول", "ghost") + btn("rel-rejected", x.id, "غير مقبول", "ghost") + "</div></div>").join("") + "</div>" : "";
+    '<div class="btns">' + btn("rel-approved", x.id, "عذر مقبول", "ghost") + btn("rel-rejected", x.id, "غير مقبول", "ghost") + "</div></div>").join("") + "</div>" : "") +
+    ((c.data || []).length ? '<div class="card"><details id="rlog"><summary><b>سجل الاعتذارات (' + c.data.length + ")</b></summary>" + c.data.map((x) =>
+      '<div style="margin-top:12px"><b>' + esc(names[x.driver_id] || "مندوب") + "</b> · الطلب #" + esc(x.order_id.slice(0, 6)) + (STAGE[x.stage] ? " · " + STAGE[x.stage] : "") +
+      '<div class="m">' + esc(when(x.cancelled_at)) + " · " + (review[x.review_status] || "") + "</div><div>السبب: " + esc(x.reason) + "</div></div>").join("") + "</details></div>" : "");
+  const fees = {}; (r.data || []).forEach((x) => (fees[x.order_id] = x));
+  const offerState = { pending: "بانتظار الرد", accepted: "✅ موافقة", rejected: "❌ رفض", replaced: "استُبدل بعرض ثاني", closed: "انقفل" };
+  const feeHtml = (x) => {
+    const m = fees[x.id], h = (f.data || []).filter((y) => y.order_id === x.id);
+    return (m ? '<div class="money" style="display:block"><div class="row"><span>التوصيل المتفق عليه</span><b>' + sar(m.delivery_fee) + '</b></div><div class="row"><span>عمولة سهم' + (m.commission_charged ? " (انخصمت)" : " (تنخصم عند التوصيل)") + "</span><b>" + sar(m.commission) + '</b></div><div class="row"><span>حصة المندوب</span><b>' + sar(m.driver_share) + "</b></div></div>" : "") +
+      (h.length ? '<details id="fo-' + esc(x.id) + '" class="m" style="margin-top:8px"><summary>سجل التفاوض (' + h.length + ")</summary>" + h.map((y) => "<div>" + esc(names[y.offered_by] || "—") + ": " + sar(y.amount) + " · " + (offerState[y.status] || "") + " · " + esc(when(y.created_at)) + "</div>").join("") + "</details>" : "");
+  };
   const state = { pending: "بانتظار الاعتماد", approved: "معتمد", rejected: "مرفوض", suspended: "موقوف" };
   $("#drivers").innerHTML = '<div class="card"><h2>المناديب</h2>' + (d.data.map((x) =>
     '<div class="row" style="margin-top:10px"><span>' + esc(names[x.driver_id] || "مندوب") + " (" + state[x.approval_status] + ')<br><small>المحفظة: <span dir="ltr">' + (w.error ? "—" : sar(bal[x.driver_id] || 0)) + "</span></small></span>" +
@@ -494,7 +654,8 @@ async function loadAdmin() {
   $("#c1").textContent = o.data.length;
   $("#c2").textContent = o.data.filter((x) => x.status === "pending").length;
   $("#c3").textContent = o.data.filter((x) => x.status === "delivered").length;
-  $("#list").innerHTML = o.data.length ? o.data.map((x) => orderCard(x, { who: "العميل: " + (names[x.customer_id] || "—") + " · المندوب: " + (x.driver_id ? names[x.driver_id] || "—" : "لم يُسند بعد") })).join("") : '<div class="empty">لا توجد طلبات.</div>';
+  $("#list").innerHTML = o.data.length ? o.data.map((x) => orderCard(x, { html: feeHtml(x), who: "العميل: " + (names[x.customer_id] || "—") + " · المندوب: " + (x.driver_id ? names[x.driver_id] || "—" : "لم يُسند بعد") })).join("") : '<div class="empty">لا توجد طلبات.</div>';
+  opened.forEach((id) => { const el = document.getElementById(id); if (el) el.open = true; });
   loadThumbs();
   bind(async (b) => {
     const act = b.dataset.act;
@@ -523,7 +684,7 @@ async function loadAdmin() {
   });
 }
 
-$("#out").onclick = async () => { await sb.auth.signOut(); me = null; showLogin(); };
+$("#out").onclick = async () => { await pushOff(); await sb.auth.signOut(); me = null; showLogin(); };
 start();
 </script>
 </body>

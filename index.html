@@ -62,7 +62,7 @@ button{font:inherit;font-weight:700;border:0;border-radius:12px;padding:13px 16p
 </header>
 <main id="app"></main>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" integrity="sha256-hZaWX+kY5lZgChtWjToWj1wNPSKmAIhrtvRKZVXbAec=" crossorigin="anonymous"></script>
 <script>
 const sb = supabase.createClient(
   "https://igmkgofftmycnokvhegq.supabase.co",
@@ -80,7 +80,7 @@ Object.assign(ERRORS, {ORDER_NOT_CANCELLABLE:"ما تقدر تلغي الحين�
 Object.assign(ERRORS, {REASON_REQUIRED:"اكتب سبب الاعتذار", ORDER_NOT_RELEASABLE:"ما تقدر تعتذر بعد ما خرجت للتوصيل", ALREADY_RELEASED:"اعتذرت عن هذا الطلب من قبل", CANCELLATION_REVIEW_PENDING:"اعتذارك بانتظار مراجعة الإدارة، بعدها تقدر تغير المنطقة", ALREADY_REVIEWED:"تمت مراجعة هذا الاعتذار"});
 Object.assign(ERRORS, {INVALID_AMOUNT:"أدخل مبلغ صحيح", AMOUNT_EXCEEDS_DUE:"المبلغ أكبر من المستحق على المندوب"});
 Object.assign(ERRORS, {FEE_LOCKED:"سعر التوصيل مقفل وما يتغيّر", FEE_NOT_AGREED:"اتفق مع العميل على سعر التوصيل أول", INVALID_FEE:"أدخل سعر توصيل صحيح", OWN_OFFER:"ما تقدر توافق على عرضك، انتظر الطرف الثاني", OFFER_NOT_PENDING:"العرض تغيّر، شف آخر عرض", DRIVER_OFFERS_FIRST:"انتظر المندوب يقدم سعره أول", TOO_MANY_OFFERS:"وصلتوا الحد الأعلى لعدد العروض", ORDER_NOT_EDITABLE:"ما تقدر تعدل الطلب الحين"});
-Object.assign(ERRORS, {DETAILS_REQUIRED:"أكمل بياناتك أول، وبعد اعتماد الإدارة تقدر تقبل الطلبات", DEBT_LIMIT:"المستحق عليك لسهم تعدّى 50 ريال. حوّله للإدارة، وبعد تسجيله تقدر تقبل طلبات جديدة", FULL_NAME_REQUIRED:"اكتب اسمك الكامل مثل بطاقة التشغيل", PHONE_INVALID:"رقم الجوال 10 أرقام ويبدأ بـ05", CARD_INVALID:"اكتب رقم بطاقة التشغيل مثل ما هو في البطاقة", TERMS_REQUIRED:"لازم توافق على شرط العمولة", DETAILS_LOCKED:"بياناتك معتمدة. لتعديلها تواصل مع الإدارة", FINISH_ORDERS_FIRST:"خلص طلباتك الحالية أول، وبعدها أرسل بياناتك", DRIVER_SUSPENDED:"حسابك موقوف، تواصل مع الإدارة", IBAN_INVALID:"الآيبان غلط. يبدأ بـSA وبعدها 22 رقم، راجعه من تطبيق البنك", HOLDER_REQUIRED:"اكتب اسم صاحب الحساب", BANK_REQUIRED:"اكتب اسم البنك", DETAILS_MISSING:"المندوب ما أكمل بياناته للحين"});
+Object.assign(ERRORS, {DETAILS_REQUIRED:"أكمل بياناتك أول، وبعد اعتماد الإدارة تقدر تقبل الطلبات", DEBT_LIMIT:"المستحق عليك لسهم تعدّى 50 ريال. حوّله للإدارة، وبعد تسجيله تقدر تقبل طلبات جديدة", FULL_NAME_REQUIRED:"اكتب اسمك الكامل مثل بطاقة التشغيل", PHONE_INVALID:"رقم الجوال 10 أرقام ويبدأ بـ05", CARD_INVALID:"اكتب رقم بطاقة التشغيل مثل ما هو في البطاقة", TERMS_REQUIRED:"لازم توافق على شرط العمولة", DETAILS_LOCKED:"بياناتك معتمدة. لتعديلها تواصل مع الإدارة", FINISH_ORDERS_FIRST:"خلص طلباتك الحالية أول، وبعدها أرسل بياناتك", DRIVER_SUSPENDED:"حسابك موقوف، تواصل مع الإدارة", IBAN_INVALID:"الآيبان غلط. يبدأ بـSA وبعدها 22 رقم، راجعه من تطبيق البنك", HOLDER_REQUIRED:"اكتب اسم صاحب الحساب", BANK_REQUIRED:"اكتب اسم البنك", CUSTOMER_ORDER_LIMIT:"عندك طلب مفتوح. إذا وصلك أو ألغيته تقدر تطلب من جديد", CUSTOMER_DAILY_LIMIT:"وصلت حد الطلبات اليوم، جرب بكرة", TEXT_TOO_LONG:"النص طويل، اختصره", ORDER_TEXT_REQUIRED:"اكتب الطلب والعنوان", DETAILS_MISSING:"المندوب ما أكمل بياناته للحين"});
 const say = (e) => ERRORS[e.message] || e.message;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const when = (d) => new Date(d).toLocaleString("ar-SA-u-ca-gregory", {dateStyle:"medium", timeStyle:"short"});
@@ -262,7 +262,8 @@ function showLogin() {
     $("#go").disabled = true;
     const { error } = await sb.auth.signInWithPassword({ email: $("#em").value.trim(), password: $("#pw").value });
     $("#go").disabled = false;
-    if (error) return flash($("#lm"), "تعذر الدخول: " + error.message, false);
+    if (error && (error.code === "email_not_confirmed" || /not confirmed/i.test(error.message))) return confirmForm($("#em").value.trim(), true);
+    if (error) return flash($("#lm"), error.code === "invalid_credentials" || /invalid login/i.test(error.message) ? "الإيميل أو كلمة المرور غلط" : "تعذر الدخول: " + error.message, false);
     start();
   };
 }
@@ -319,6 +320,28 @@ function resetForm(email) {
   };
 }
 
+/* ---------- new account: confirm the email with a code ---------- */
+function confirmForm(email, resend) {
+  app.innerHTML = '<form class="card" id="cf"><h2>أكّد إيميلك</h2><div>أرسلنا رمز على ' + esc(email) + '. شف البريد غير المرغوب إذا ما لقيته.</div><label>الرمز من الإيميل</label><input id="cc" inputmode="numeric" autocomplete="one-time-code" maxlength="12" dir="ltr" placeholder="000000"><div id="cm"></div><button class="main" id="cg">تأكيد</button><button type="button" class="main ghost" id="cr" style="margin-top:10px">أرسل الرمز مرة ثانية</button><button type="button" class="main ghost" id="cb" style="margin-top:10px">رجوع</button></form>';
+  const send = async () => {
+    $("#cr").disabled = true;
+    const { error } = await sb.auth.resend({ type: "signup", email });
+    if (!$("#cr")) return;
+    $("#cr").disabled = false;
+    flash($("#cm"), error ? (/rate|seconds/i.test((error.code || "") + error.message) ? "انتظر دقيقة وحاول مرة ثانية" : "تعذر الإرسال، حاول بعد شوي") : "أرسلنا رمز جديد", !error);
+  };
+  $("#cr").onclick = send; $("#cb").onclick = showLogin;
+  $("#cf").onsubmit = async (e) => {
+    e.preventDefault();
+    const token = digits($("#cc").value);
+    if (token.length < 6) return flash($("#cm"), "اكتب الرمز اللي وصلك", false);
+    $("#cg").disabled = true;
+    const { error } = await sb.auth.verifyOtp({ email, token, type: "signup" });
+    if (error) { $("#cg").disabled = false; return flash($("#cm"), "الرمز غلط أو انتهى وقته", false); }
+    start();
+  };
+  if (resend) send();
+}
 function showRegister() {
   clearInterval(timer);
   $("#out").classList.add("hide");
@@ -333,10 +356,8 @@ function showRegister() {
     if (!name || !email || password.length < 6) return flash($("#rm"), "أكمل البيانات، وكلمة المرور 6 أحرف على الأقل", false);
     $("#create").disabled = true;
     const { data, error } = await sb.auth.signUp({ email, password, options: { data: { full_name: name, role } } });
-    if (error) { $("#create").disabled = false; return flash($("#rm"), error.code === "user_already_exists" || /already registered/i.test(error.message) ? "هذا الإيميل مسجّل من قبل. ارجع وسجّل دخولك" : "تعذر إنشاء الحساب: " + error.message, false); }
-    if (!data.session) { $("#create").disabled = false; return flash($("#rm"), "الحساب انشأ، بس Supabase يطلب تأكيد الإيميل. اطفيه من Authentication ← Providers ← Email ← Confirm email ثم جرب الدخول.", false); }
-    const { error: pe } = await sb.from("profiles").insert({ id: data.user.id, role, full_name: name });
-    if (pe) { $("#create").disabled = false; return flash($("#rm"), "تعذر إنشاء الملف الشخصي: " + pe.message, false); }
+    if (error || (data.user && data.user.identities && !data.user.identities.length)) { $("#create").disabled = false; return flash($("#rm"), !error || error.code === "user_already_exists" || /already registered/i.test(error.message) ? "هذا الإيميل مسجّل من قبل. ارجع وسجّل دخولك" : /rate|seconds/i.test((error.code || "") + error.message) ? "انتظر دقيقة وحاول مرة ثانية" : "تعذر إنشاء الحساب: " + error.message, false); }
+    if (!data.session) return confirmForm(email);
     start();
   };
 }
@@ -345,7 +366,13 @@ function showRegister() {
 async function start() {
   const { data: { user } } = await sb.auth.getUser();
   if (!user) return showLogin();
-  const { data: p, error } = await sb.from("profiles").select("id, role, full_name").eq("id", user.id).maybeSingle();
+  let { data: p, error } = await sb.from("profiles").select("id, role, full_name").eq("id", user.id).maybeSingle();
+  const um = user.user_metadata || {};
+  if (!error && !p && (um.role === "customer" || um.role === "driver")) {
+    const row = { id: user.id, role: um.role, full_name: String(um.full_name || "").slice(0, 100) };
+    ({ error } = await sb.from("profiles").insert(row));
+    if (!error) p = row;
+  }
   $("#out").classList.remove("hide");
   if (error || !p) return flash(app, "لم نجد ملفك الشخصي: " + (error ? error.message : "لا يوجد صف في profiles"), false);
   me = p;
@@ -409,10 +436,10 @@ async function pushCard() {
 
 /* ---------- customer ---------- */
 function customerView() {
-  app.innerHTML = '<div id="push"></div>' + '<div class="card"><h2>طلب جديد</h2><label>تفاصيل الطلب</label><textarea id="it" placeholder="اكتب طلبك بالتفصيل..."></textarea>' +
+  app.innerHTML = '<div id="push"></div>' + '<div class="card"><h2>طلب جديد</h2><label>تفاصيل الطلب</label><textarea id="it" maxlength="3000" placeholder="اكتب طلبك بالتفصيل..."></textarea>' +
     '<label>المنطقة</label><select id="zn">' + zoneOptions() + "</select>" +
     '<div id="zlock" class="m hide">المنطقة تنقفل لين يخلص طلبك الحالي</div>' +
-    '<label>عنوان التوصيل</label><input id="ad" placeholder="الحي، أقرب معلم..."><div id="fm"></div><button class="main" id="send">إرسال الطلب</button></div>' +
+    '<label>عنوان التوصيل</label><input id="ad" maxlength="500" placeholder="الحي، أقرب معلم..."><div id="fm"></div><button class="main" id="send">إرسال الطلب</button></div>' +
     '<div class="row" style="margin-bottom:10px"><h2 style="margin:0">طلباتي</h2><button class="ghost" id="rf">تحديث</button></div><div id="lm"></div><div id="list"></div>';
   zones.filter((z) => !z.is_active).forEach((z) => $('#zn option[value="' + z.id + '"]').remove());
   const savedZone = localStorage.getItem("sahm-zone-" + me.id);

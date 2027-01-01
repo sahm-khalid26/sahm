@@ -80,6 +80,7 @@ Object.assign(ERRORS, {ORDER_NOT_CANCELLABLE:"ما تقدر تلغي الحين�
 Object.assign(ERRORS, {REASON_REQUIRED:"اكتب سبب الاعتذار", ORDER_NOT_RELEASABLE:"ما تقدر تعتذر بعد ما خرجت للتوصيل", ALREADY_RELEASED:"اعتذرت عن هذا الطلب من قبل", CANCELLATION_REVIEW_PENDING:"اعتذارك بانتظار مراجعة الإدارة، بعدها تقدر تغير المنطقة", ALREADY_REVIEWED:"تمت مراجعة هذا الاعتذار"});
 Object.assign(ERRORS, {INVALID_AMOUNT:"أدخل مبلغ صحيح", AMOUNT_EXCEEDS_DUE:"المبلغ أكبر من المستحق على المندوب"});
 Object.assign(ERRORS, {FEE_LOCKED:"سعر التوصيل مقفل وما يتغيّر", FEE_NOT_AGREED:"اتفق مع العميل على سعر التوصيل أول", INVALID_FEE:"أدخل سعر توصيل صحيح", OWN_OFFER:"ما تقدر توافق على عرضك، انتظر الطرف الثاني", OFFER_NOT_PENDING:"العرض تغيّر، شف آخر عرض", DRIVER_OFFERS_FIRST:"انتظر المندوب يقدم سعره أول", TOO_MANY_OFFERS:"وصلتوا الحد الأعلى لعدد العروض", ORDER_NOT_EDITABLE:"ما تقدر تعدل الطلب الحين"});
+Object.assign(ERRORS, {DETAILS_REQUIRED:"أكمل بياناتك أول، وبعد اعتماد الإدارة تقدر تقبل الطلبات", DEBT_LIMIT:"المستحق عليك لسهم تعدّى 50 ريال. حوّله للإدارة، وبعد تسجيله تقدر تقبل طلبات جديدة", FULL_NAME_REQUIRED:"اكتب اسمك الكامل مثل بطاقة التشغيل", PHONE_INVALID:"رقم الجوال 10 أرقام ويبدأ بـ05", CARD_INVALID:"اكتب رقم بطاقة التشغيل مثل ما هو في البطاقة", TERMS_REQUIRED:"لازم توافق على شرط العمولة", DETAILS_LOCKED:"بياناتك معتمدة. لتعديلها تواصل مع الإدارة", FINISH_ORDERS_FIRST:"خلص طلباتك الحالية أول، وبعدها أرسل بياناتك", DRIVER_SUSPENDED:"حسابك موقوف، تواصل مع الإدارة", DETAILS_MISSING:"المندوب ما أكمل بياناته للحين"});
 const say = (e) => ERRORS[e.message] || e.message;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const when = (d) => new Date(d).toLocaleString("ar-SA-u-ca-gregory", {dateStyle:"medium", timeStyle:"short"});
@@ -452,12 +453,14 @@ async function driverView() {
   loadDriver(); timer = setInterval(loadDriver, 8000);
 }
 async function loadSettings() {
-  const { data: s, error } = await sb.from("driver_settings").select("approval_status, current_zone_id").eq("driver_id", me.id).maybeSingle();
+  const { data: s, error } = await sb.from("driver_settings").select("approval_status, current_zone_id, legal_name, phone, card_number, details_at").eq("driver_id", me.id).maybeSingle();
   if (error) return flash($("#ds"), error.message, false);
   const key = JSON.stringify(s);
   if (key === dsKey) return;
   dsKey = key;
-  if (!s || s.approval_status !== "approved") return flash($("#ds"), "حسابك بانتظار اعتماد الإدارة", false);
+  if (s && s.approval_status === "suspended") return flash($("#ds"), "حسابك موقوف، تواصل مع الإدارة", false);
+  if (!s || !s.details_at || s.approval_status === "rejected") return detailsForm(s || {});
+  if (s.approval_status !== "approved") return flash($("#ds"), "وصلت بياناتك، وحسابك بانتظار اعتماد الإدارة", true);
   $("#ds").innerHTML = '<div class="card"><label>منطقتك الحالية</label><select id="myz">' + zoneOptions(s.current_zone_id) + "</select></div>";
   $("#myz").onchange = async () => {
     const { error } = await sb.rpc("set_my_zone", { p_zone_id: $("#myz").value || null });
@@ -466,12 +469,34 @@ async function loadSettings() {
     loadDriver();
   };
 }
+const digitsOf = (v) => v.replace(/[٠-٩]/g, (d) => d.charCodeAt(0) - 1632).replace(/[۰-۹]/g, (d) => d.charCodeAt(0) - 1776);
+async function detailsForm(s) {
+  const t = await sb.rpc("sahm_driver_terms");
+  if (!$("#ds")) return;
+  if (t.error) { dsKey = null; return flash($("#ds"), t.error.message, false); }
+  $("#ds").innerHTML = '<form class="card" id="df"><h2>بيانات المندوب</h2><div>' + (s.approval_status === "rejected" && s.details_at ? "ما انقبلت بياناتك. راجعها وأرسلها مرة ثانية." : "عشان تقبل الطلبات، أكمل بياناتك والإدارة تراجعها. ما يشوفها إلا الإدارة.") + '</div>' +
+    '<label>الاسم الكامل</label><input id="dn" maxlength="100" autocomplete="name" value="' + esc(s.legal_name || me.full_name || "") + '">' +
+    '<label>رقم الجوال</label><input id="dp" inputmode="tel" autocomplete="tel-national" maxlength="16" dir="ltr" placeholder="05XXXXXXXX" value="' + esc(s.phone || "") + '">' +
+    '<label>رقم بطاقة التشغيل (هيئة النقل)</label><input id="dc" maxlength="30" dir="ltr" value="' + esc(s.card_number || "") + '">' +
+    '<label style="display:flex;gap:10px;align-items:flex-start;font-weight:400;line-height:1.7"><input type="checkbox" id="dt" style="width:22px;height:22px;flex:none;margin-top:3px"><span><b>أوافق:</b> ' + esc(t.data) + '</span></label>' +
+    '<div id="de"></div><button class="main" id="dg">إرسال للإدارة</button></form>';
+  $("#df").onsubmit = async (e) => {
+    e.preventDefault();
+    const phone = digitsOf($("#dp").value).replace(/[\s()-]/g, "").replace(/^(\+|00)?966(?=5)/, "0");
+    if (!$("#dt").checked) return flash($("#de"), ERRORS.TERMS_REQUIRED, false);
+    $("#dg").disabled = true;
+    const { error } = await sb.rpc("submit_driver_details", { p_name: $("#dn").value, p_phone: phone, p_card: digitsOf($("#dc").value), p_accept: true });
+    if (error) { $("#dg").disabled = false; return flash($("#de"), say(error), false); }
+    dsKey = null; loadDriver();
+  };
+}
 async function loadWallet() {
-  const [{ data, error }, h] = await Promise.all([sb.rpc("wallet_balances"),
-    sb.from("wallet_entries").select("kind, amount, method, order_id, created_at").eq("driver_id", me.id).order("created_at", { ascending: false }).limit(5)]);
+  const [{ data, error }, h, l] = await Promise.all([sb.rpc("wallet_balances"),
+    sb.from("wallet_entries").select("kind, amount, method, order_id, created_at").eq("driver_id", me.id).order("created_at", { ascending: false }).limit(5), sb.rpc("sahm_debt_limit")]);
   if (error || !$("#wal")) return;
-  const w = data.find((x) => x.driver_id === me.id);
+  const w = data.find((x) => x.driver_id === me.id), due = w ? -w.balance : 0, limit = Number(l.data);
   $("#wal").innerHTML = '<div class="card"><div class="row"><b>محفظتي</b><b dir="ltr">' + sar(w ? w.balance : 0) + '</b></div><div class="m">عمولة سهم 20% من رسوم التوصيل، وتنخصم بعد كل توصيل</div>' +
+    (limit && due > limit ? '<div class="msg err">' + esc(ERRORS.DEBT_LIMIT) + "</div>" : limit && due > 0 ? '<div class="m">المستحق عليك ' + sar(due) + ". إذا زاد عن " + limit + " ريال يتوقف قبول الطلبات لين تسدد</div>" : "") +
     (h.data || []).map((x) => '<div class="row m"><span>' + (x.kind === "payment" ? "✅ سداد " + (x.method === "cash" ? "كاش" : "تحويل") : "عمولة الطلب #" + esc((x.order_id || "").slice(0, 6))) + " · " + esc(when(x.created_at)) + '</span><span dir="ltr">' + sar(x.amount) + "</span></div>").join("") + "</div>";
 }
 async function loadDriver() {
@@ -717,7 +742,7 @@ function adminView() {
   $("#chpw").onclick = passwordForm; $("#rf").onclick = loadAdmin; loadAdmin(); timer = setInterval(loadAdmin, 10000);
 }
 async function loadAdmin() {
-  const [o, p, d, w, c, r, f] = await Promise.all([sb.from("orders").select("*").order("created_at", { ascending: false }), sb.from("profiles").select("id, full_name, role"), sb.from("driver_settings").select("driver_id, approval_status"), sb.rpc("wallet_balances"), sb.from("order_cancellations").select("*").order("cancelled_at", { ascending: false }).limit(200), sb.rpc("admin_fee_report"), sb.from("delivery_fee_offers").select("*").order("created_at").limit(1000)]);
+  const [o, p, d, w, c, r, f] = await Promise.all([sb.from("orders").select("*").order("created_at", { ascending: false }), sb.from("profiles").select("id, full_name, role"), sb.from("driver_settings").select("driver_id, approval_status, legal_name, phone, card_number, terms_text, terms_accepted_at, details_at").order("created_at", { ascending: false }), sb.rpc("wallet_balances"), sb.from("order_cancellations").select("*").order("cancelled_at", { ascending: false }).limit(200), sb.rpc("admin_fee_report"), sb.from("delivery_fee_offers").select("*").order("created_at").limit(1000)]);
   if (!$("#c1")) return;
   const bad = o.error || d.error;
   if (bad) return flash($("#list"), bad.message, false);
@@ -740,10 +765,12 @@ async function loadAdmin() {
       (h.length ? '<details id="fo-' + esc(x.id) + '" class="m" style="margin-top:8px"><summary>سجل التفاوض (' + h.length + ")</summary>" + h.map((y) => "<div>" + esc(names[y.offered_by] || "—") + ": " + sar(y.amount) + " · " + (offerState[y.status] || "") + " · " + esc(when(y.created_at)) + "</div>").join("") + "</details>" : "");
   };
   const state = { pending: "بانتظار الاعتماد", approved: "معتمد", rejected: "مرفوض", suspended: "موقوف" };
+  const twin = (x, k) => x[k] && d.data.some((y) => y !== x && y[k] === x[k]) ? " ⚠️ مسجّل عند مندوب ثاني" : "";
+  const info = (x) => x.details_at ? '<details id="dd-' + esc(x.driver_id) + '" class="m" style="margin-top:6px"' + (x.approval_status === "pending" ? " open" : "") + '><summary>بيانات المندوب</summary><div>الاسم: ' + esc(x.legal_name) + '</div><div>الجوال: <a dir="ltr" href="tel:' + esc(x.phone) + '">' + esc(x.phone) + "</a>" + twin(x, "phone") + '</div><div>بطاقة التشغيل: <span dir="ltr">' + esc(x.card_number) + "</span>" + twin(x, "card_number") + "</div><div>✅ وافق على الشرط: " + esc(when(x.terms_accepted_at)) + "</div><div>" + esc(x.terms_text) + "</div></details>" : '<div class="m">⚠️ ما أكمل بياناته، وما يقدر يقبل طلبات</div>';
   $("#drivers").innerHTML = '<div class="card"><h2>المناديب</h2>' + (d.data.map((x) =>
-    '<div class="row" style="margin-top:10px"><span>' + esc(names[x.driver_id] || "مندوب") + " (" + state[x.approval_status] + ')<br><small>المحفظة: <span dir="ltr">' + (w.error ? "—" : sar(bal[x.driver_id] || 0)) + "</span></small></span>" +
+    '<div class="row" style="margin-top:10px"><span>' + esc(names[x.driver_id] || "مندوب") + " (" + state[x.approval_status] + ')<br><small>المحفظة: <span dir="ltr">' + (w.error ? "—" : sar(bal[x.driver_id] || 0)) + "</span>" + (-bal[x.driver_id] > 50 ? " · ⛔ تعدّى حد 50 ريال" : "") + "</small></span>" +
     (bal[x.driver_id] < 0 ? btn("pay", x.driver_id, "تسجيل سداد", "ghost") : "") +
-    (x.approval_status === "approved" ? btn("suspended", x.driver_id, "إيقاف", "ghost") : btn("approved", x.driver_id, "اعتماد", "ghost")) + "</div>").join("") || "لا توجد طلبات انضمام.") + "</div>";
+    (x.approval_status === "approved" ? btn("suspended", x.driver_id, "إيقاف", "ghost") : x.details_at ? btn("approved", x.driver_id, "اعتماد", "ghost") + (x.approval_status === "pending" ? btn("rejected", x.driver_id, "رفض", "ghost") : "") : "") + "</div>" + info(x)).join("") || "لا توجد طلبات انضمام.") + "</div>";
   $("#c1").textContent = o.data.length;
   $("#c2").textContent = o.data.filter((x) => x.status === "pending").length;
   $("#c3").textContent = o.data.filter((x) => x.status === "delivered").length;

@@ -80,7 +80,7 @@ Object.assign(ERRORS, {ORDER_NOT_CANCELLABLE:"ما تقدر تلغي الحين�
 Object.assign(ERRORS, {REASON_REQUIRED:"اكتب سبب الاعتذار", ORDER_NOT_RELEASABLE:"ما تقدر تعتذر بعد ما خرجت للتوصيل", ALREADY_RELEASED:"اعتذرت عن هذا الطلب من قبل", CANCELLATION_REVIEW_PENDING:"اعتذارك بانتظار مراجعة الإدارة، بعدها تقدر تغير المنطقة", ALREADY_REVIEWED:"تمت مراجعة هذا الاعتذار"});
 Object.assign(ERRORS, {INVALID_AMOUNT:"أدخل مبلغ صحيح", AMOUNT_EXCEEDS_DUE:"المبلغ أكبر من المستحق على المندوب"});
 Object.assign(ERRORS, {FEE_LOCKED:"سعر التوصيل مقفل وما يتغيّر", FEE_NOT_AGREED:"اتفق مع العميل على سعر التوصيل أول", INVALID_FEE:"أدخل سعر توصيل صحيح", OWN_OFFER:"ما تقدر توافق على عرضك، انتظر الطرف الثاني", OFFER_NOT_PENDING:"العرض تغيّر، شف آخر عرض", DRIVER_OFFERS_FIRST:"انتظر المندوب يقدم سعره أول", TOO_MANY_OFFERS:"وصلتوا الحد الأعلى لعدد العروض", ORDER_NOT_EDITABLE:"ما تقدر تعدل الطلب الحين"});
-Object.assign(ERRORS, {DETAILS_REQUIRED:"أكمل بياناتك أول، وبعد اعتماد الإدارة تقدر تقبل الطلبات", DEBT_LIMIT:"المستحق عليك لسهم تعدّى 50 ريال. حوّله للإدارة، وبعد تسجيله تقدر تقبل طلبات جديدة", FULL_NAME_REQUIRED:"اكتب اسمك الكامل مثل بطاقة التشغيل", PHONE_INVALID:"رقم الجوال 10 أرقام ويبدأ بـ05", CARD_INVALID:"اكتب رقم بطاقة التشغيل مثل ما هو في البطاقة", TERMS_REQUIRED:"لازم توافق على شرط العمولة", DETAILS_LOCKED:"بياناتك معتمدة. لتعديلها تواصل مع الإدارة", FINISH_ORDERS_FIRST:"خلص طلباتك الحالية أول، وبعدها أرسل بياناتك", DRIVER_SUSPENDED:"حسابك موقوف، تواصل مع الإدارة", DETAILS_MISSING:"المندوب ما أكمل بياناته للحين"});
+Object.assign(ERRORS, {DETAILS_REQUIRED:"أكمل بياناتك أول، وبعد اعتماد الإدارة تقدر تقبل الطلبات", DEBT_LIMIT:"المستحق عليك لسهم تعدّى 50 ريال. حوّله للإدارة، وبعد تسجيله تقدر تقبل طلبات جديدة", FULL_NAME_REQUIRED:"اكتب اسمك الكامل مثل بطاقة التشغيل", PHONE_INVALID:"رقم الجوال 10 أرقام ويبدأ بـ05", CARD_INVALID:"اكتب رقم بطاقة التشغيل مثل ما هو في البطاقة", TERMS_REQUIRED:"لازم توافق على شرط العمولة", DETAILS_LOCKED:"بياناتك معتمدة. لتعديلها تواصل مع الإدارة", FINISH_ORDERS_FIRST:"خلص طلباتك الحالية أول، وبعدها أرسل بياناتك", DRIVER_SUSPENDED:"حسابك موقوف، تواصل مع الإدارة", IBAN_INVALID:"الآيبان غلط. يبدأ بـSA وبعدها 22 رقم، راجعه من تطبيق البنك", HOLDER_REQUIRED:"اكتب اسم صاحب الحساب", BANK_REQUIRED:"اكتب اسم البنك", DETAILS_MISSING:"المندوب ما أكمل بياناته للحين"});
 const say = (e) => ERRORS[e.message] || e.message;
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const when = (d) => new Date(d).toLocaleString("ar-SA-u-ca-gregory", {dateStyle:"medium", timeStyle:"short"});
@@ -255,13 +255,66 @@ function showLogin() {
   $("#out").classList.add("hide");
   $("#who").textContent = "طلبك يوصل لين عندك";
   app.innerHTML = '<div class="card"><h2>تسجيل الدخول</h2><label>الإيميل</label><input id="em" type="email" autocomplete="username" dir="ltr">' +
-    '<label>كلمة المرور</label><input id="pw" type="password" autocomplete="current-password" dir="ltr"><div id="lm"></div><button class="main" id="go">دخول</button><button class="main ghost" id="new" style="width:100%;margin-top:10px">حساب جديد</button></div>';
+    '<label>كلمة المرور</label><input id="pw" type="password" autocomplete="current-password" dir="ltr"><div id="lm"></div><button class="main" id="go">دخول</button><button class="main ghost" id="new" style="width:100%;margin-top:10px">حساب جديد</button><button id="fgt" style="background:none;color:#2563eb;width:100%;margin-top:6px">نسيت كلمة المرور؟</button></div>';
+  $("#fgt").onclick = () => forgotForm($("#em").value.trim());
   $("#new").onclick = showRegister;
   $("#go").onclick = async () => {
     $("#go").disabled = true;
     const { error } = await sb.auth.signInWithPassword({ email: $("#em").value.trim(), password: $("#pw").value });
     $("#go").disabled = false;
     if (error) return flash($("#lm"), "تعذر الدخول: " + error.message, false);
+    start();
+  };
+}
+
+/* ---------- forgot password: a 6-digit code by email ---------- */
+function forgotForm(email) {
+  app.innerHTML = '<form class="card" id="ff"><h2>نسيت كلمة المرور</h2><div>نرسل لك رمز على إيميلك، وتكتب كلمة مرور جديدة.</div><label>الإيميل</label><input id="fe" type="email" autocomplete="username" dir="ltr" value="' + esc(email) + '"><div id="fm2"></div><button class="main" id="fs">أرسل الرمز</button><button type="button" class="main ghost" id="fb">رجوع</button></form>';
+  $("#fb").onclick = showLogin;
+  $("#ff").onsubmit = async (e) => {
+    e.preventDefault();
+    const em = $("#fe").value.trim();
+    if (!em.includes("@")) return flash($("#fm2"), "اكتب إيميلك", false);
+    $("#fs").disabled = true;
+    const { error } = await sb.auth.resetPasswordForEmail(em);
+    if (error) { $("#fs").disabled = false; return flash($("#fm2"), /rate|seconds/i.test((error.code || "") + error.message) ? "انتظر دقيقة وحاول مرة ثانية" : "تعذر الإرسال، حاول بعد شوي", false); }
+    resetForm(em);
+  };
+}
+function resetForm(email) {
+  let verified = false, factor = null;
+  app.innerHTML = '<form class="card" id="rf2"><h2>كلمة مرور جديدة</h2><div>إذا كان ' + esc(email) + ' مسجّل في سهم، بيوصله رمز. شف البريد غير المرغوب إذا ما لقيته.</div>' +
+    '<input type="email" autocomplete="username" value="' + esc(email) + '" readonly style="display:none">' +
+    '<div id="rcb"><label>الرمز من الإيميل</label><input id="rc" inputmode="numeric" autocomplete="one-time-code" dir="ltr" placeholder="000000"></div>' +
+    '<label>كلمة المرور الجديدة</label><input id="r1" type="password" autocomplete="new-password" dir="ltr">' +
+    '<label>اكتبها مرة ثانية</label><input id="r2" type="password" autocomplete="new-password" dir="ltr">' +
+    '<div id="rtb" class="hide"><label>الرقم من Authenticator</label><input id="rt" inputmode="numeric" maxlength="7" dir="ltr" placeholder="000000"></div>' +
+    '<div id="re2"></div><button class="main" id="rs">حفظ</button><button type="button" class="main ghost" id="rb">رجوع</button></form>';
+  $("#rb").onclick = async () => { if (verified) await sb.auth.signOut(); showLogin(); };
+  $("#rf2").onsubmit = async (e) => {
+    e.preventDefault();
+    const box = $("#re2"), pw = $("#r1").value, code = digits($("#rc").value);
+    const stop = (t) => { $("#rs").disabled = false; flash(box, t, false); };
+    if (!verified && code.length < 6) return stop("اكتب الرمز اللي وصلك");
+    if (pw.length < (factor ? 12 : 6)) return stop(factor ? "كلمة مرور الأدمن 12 حرف أو أكثر" : "كلمة المرور 6 أحرف على الأقل");
+    if (pw !== $("#r2").value) return stop("الكلمتين مو متطابقة");
+    if (factor && digits($("#rt").value).length !== 6) return stop("اكتب الرقم من Authenticator، 6 أرقام");
+    $("#rs").disabled = true;
+    if (!verified) {
+      const v = await sb.auth.verifyOtp({ email, token: code, type: "recovery" });
+      if (v.error) return stop("الرمز غلط أو انتهى وقته");
+      verified = true; $("#rcb").classList.add("hide");
+      const l = await sb.auth.mfa.listFactors();
+      factor = l.data ? l.data.totp.find((x) => x.status === "verified") || null : null;
+      if (factor) { $("#rtb").classList.remove("hide"); return stop("باقي الرقم من Authenticator، ثم اضغط حفظ"); }
+    }
+    if (factor) {
+      const c = await sb.auth.mfa.challengeAndVerify({ factorId: factor.id, code: digits($("#rt").value) });
+      if (c.error) { $("#rt").value = ""; return stop("الرقم غلط أو انتهى وقته، اكتب الرقم الجديد"); }
+    }
+    const { error } = await sb.auth.updateUser({ password: pw });
+    if (error) return stop(error.code === "same_password" ? "هذي نفس كلمة المرور القديمة، اختر غيرها" : error.code === "weak_password" ? "كلمة المرور ضعيفة، اختر أقوى منها" : "ما تغيّرت: " + error.message);
+    await sb.auth.signOut({ scope: "others" });
     start();
   };
 }
@@ -490,14 +543,44 @@ async function detailsForm(s) {
     dsKey = null; loadDriver();
   };
 }
+const iban4 = (v) => v.replace(/(.{4})(?=.)/g, "$1 ");
 async function loadWallet() {
-  const [{ data, error }, h, l] = await Promise.all([sb.rpc("wallet_balances"),
-    sb.from("wallet_entries").select("kind, amount, method, order_id, created_at").eq("driver_id", me.id).order("created_at", { ascending: false }).limit(5), sb.rpc("sahm_debt_limit")]);
+  const [{ data, error }, h, l, ac] = await Promise.all([sb.rpc("wallet_balances"),
+    sb.from("wallet_entries").select("kind, amount, method, order_id, created_at").eq("driver_id", me.id).order("created_at", { ascending: false }).limit(5), sb.rpc("sahm_debt_limit"), sb.from("transfer_account").select("holder_name, bank_name, iban").maybeSingle()]);
   if (error || !$("#wal")) return;
   const w = data.find((x) => x.driver_id === me.id), due = w ? -w.balance : 0, limit = Number(l.data);
   $("#wal").innerHTML = '<div class="card"><div class="row"><b>محفظتي</b><b dir="ltr">' + sar(w ? w.balance : 0) + '</b></div><div class="m">عمولة سهم 20% من رسوم التوصيل، وتنخصم بعد كل توصيل</div>' +
     (limit && due > limit ? '<div class="msg err">' + esc(ERRORS.DEBT_LIMIT) + "</div>" : limit && due > 0 ? '<div class="m">المستحق عليك ' + sar(due) + ". إذا زاد عن " + limit + " ريال يتوقف قبول الطلبات لين تسدد</div>" : "") +
+    (due > 0 && ac.data ? '<div class="money" style="display:block"><b>عليك ' + sar(due) + '، حوّلها على هذا الحساب</b><div>' + esc(ac.data.holder_name) + " · " + esc(ac.data.bank_name) + '</div><div dir="ltr" style="text-align:right;font-weight:700;margin:6px 0">' + esc(iban4(ac.data.iban)) + '</div><button class="ghost" id="cpi" data-v="' + esc(ac.data.iban) + '">نسخ الآيبان</button><div class="m">بعد التحويل، الإدارة تسجّل السداد وينقص المستحق عليك</div></div>' : "") +
     (h.data || []).map((x) => '<div class="row m"><span>' + (x.kind === "payment" ? "✅ سداد " + (x.method === "cash" ? "كاش" : "تحويل") : "عمولة الطلب #" + esc((x.order_id || "").slice(0, 6))) + " · " + esc(when(x.created_at)) + '</span><span dir="ltr">' + sar(x.amount) + "</span></div>").join("") + "</div>";
+  if ($("#cpi")) $("#cpi").onclick = async (e) => {
+    const b = e.currentTarget;
+    try { await navigator.clipboard.writeText(b.dataset.v); b.textContent = "✅ انتسخ"; } catch { b.textContent = "اضغط مطوّل على الرقم وانسخه"; }
+  };
+}
+/* ---------- admin: the account drivers transfer commission to ---------- */
+async function accountForm() {
+  clearInterval(timer);
+  const { data, error } = await sb.from("transfer_account").select("holder_name, bank_name, iban, updated_at").maybeSingle();
+  const a = data || {};
+  app.innerHTML = '<form class="card" id="af"><h2>حساب استلام العمولة</h2><div>يشوفه المندوب المعتمد إذا كان عليه مبلغ. العملاء ما يشوفونه.</div>' +
+    '<label>اسم صاحب الحساب</label><input id="an" maxlength="100" autocomplete="off" value="' + esc(a.holder_name || "") + '">' +
+    '<label>اسم البنك</label><input id="ab" maxlength="60" autocomplete="off" value="' + esc(a.bank_name || "") + '">' +
+    '<label>الآيبان</label><input id="ai" maxlength="40" autocomplete="off" autocapitalize="characters" dir="ltr" placeholder="SA00 0000 0000 0000 0000 0000" value="' + esc(a.iban ? iban4(a.iban) : "") + '">' +
+    (a.updated_at ? '<div class="m">آخر تعديل: ' + esc(when(a.updated_at)) + "</div>" : "") +
+    '<div id="ae"></div><button class="main" id="as">حفظ</button><button type="button" class="main ghost" id="ax">رجوع</button></form>';
+  if (error) flash($("#ae"), say(error), false);
+  $("#ax").onclick = start;
+  $("#af").onsubmit = async (e) => {
+    e.preventDefault();
+    const iban = digitsOf($("#ai").value).replace(/[^0-9a-z]/gi, "").toUpperCase();
+    if (!/^SA\d{22}$/.test(iban)) return flash($("#ae"), ERRORS.IBAN_INVALID, false);
+    if (!confirm("المناديب بيحوّلون على هذا الآيبان:\n" + iban4(iban) + "\nباسم: " + $("#an").value.trim() + "\nصحيح؟")) return;
+    $("#as").disabled = true;
+    const r = await sb.rpc("admin_set_transfer_account", { p_name: $("#an").value, p_bank: $("#ab").value, p_iban: iban });
+    $("#as").disabled = false;
+    flash($("#ae"), r.error ? say(r.error) : "✅ انحفظ الحساب", !r.error);
+  };
 }
 async function loadDriver() {
   await loadSettings();
@@ -738,8 +821,8 @@ async function passwordForm() {
 /* ---------- admin ---------- */
 function adminView() {
   app.innerHTML = '<div id="am"></div><div id="rels"></div><div id="drivers"></div><div class="stats"><div class="stat"><b id="c1">0</b><span>كل الطلبات</span></div><div class="stat"><b id="c2">0</b><span>بانتظار مندوب</span></div><div class="stat"><b id="c3">0</b><span>تم التوصيل</span></div></div>' +
-    '<button class="main ghost" id="chpw" style="margin:0 0 16px">🔒 تغيير كلمة المرور</button><div class="row" style="margin-bottom:10px"><h2 style="margin:0">كل الطلبات</h2><button class="ghost" id="rf">تحديث</button></div><div id="list"></div>';
-  $("#chpw").onclick = passwordForm; $("#rf").onclick = loadAdmin; loadAdmin(); timer = setInterval(loadAdmin, 10000);
+    '<button class="main ghost" id="chpw" style="margin:0 0 16px">🔒 تغيير كلمة المرور</button><button class="main ghost" id="acct" style="margin:0 0 16px">🏦 حساب استلام العمولة</button><div class="row" style="margin-bottom:10px"><h2 style="margin:0">كل الطلبات</h2><button class="ghost" id="rf">تحديث</button></div><div id="list"></div>';
+  $("#chpw").onclick = passwordForm; $("#acct").onclick = accountForm; $("#rf").onclick = loadAdmin; loadAdmin(); timer = setInterval(loadAdmin, 10000);
 }
 async function loadAdmin() {
   const [o, p, d, w, c, r, f] = await Promise.all([sb.from("orders").select("*").order("created_at", { ascending: false }), sb.from("profiles").select("id, full_name, role"), sb.from("driver_settings").select("driver_id, approval_status, legal_name, phone, card_number, terms_text, terms_accepted_at, details_at").order("created_at", { ascending: false }), sb.rpc("wallet_balances"), sb.from("order_cancellations").select("*").order("cancelled_at", { ascending: false }).limit(200), sb.rpc("admin_fee_report"), sb.from("delivery_fee_offers").select("*").order("created_at").limit(1000)]);

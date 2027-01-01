@@ -1,4 +1,4 @@
-// سهم: يعرض إشعار اعتذار المندوب والتطبيق مقفل. ما يخزن أي بيانات
+// سهم: يعرض إشعارات الطلبات والتطبيق مقفل. ما يخزن أي بيانات
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("push", (e) => {
@@ -6,7 +6,7 @@ self.addEventListener("push", (e) => {
   try { d = e.data.json(); } catch {}
   e.waitUntil(self.registration.showNotification(d.title || "سهم", {
     body: d.body || "فيه تحديث على طلبك. افتح سهم.", icon: "icon.png", badge: "icon.png",
-    dir: "rtl", lang: "ar", tag: "sahm-order", renotify: true
+    dir: "rtl", lang: "ar", tag: d.tag || "sahm-order", renotify: true
   }));
 });
 self.addEventListener("notificationclick", (e) => {

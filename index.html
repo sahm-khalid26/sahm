@@ -416,16 +416,17 @@ async function pushOff() {
 async function pushCard() {
   const el = $("#push");
   if (!el) return;
-  const box = (t, b) => { el.innerHTML = '<div class="card"><h2>🔔 إشعارات طلبك</h2><div>' + t + '</div><div id="pm"></div>' + (b ? '<button class="main" id="pon">تفعيل الإشعارات</button>' : "") + "</div>"; };
+  const drv = me.role === "driver";
+  const box = (t, b) => { el.innerHTML = '<div class="card"><h2>🔔 ' + (drv ? "إشعارات الطلبات" : "إشعارات طلبك") + '</h2><div>' + t + '</div><div id="pm"></div>' + (b ? '<button class="main" id="pon">تفعيل الإشعارات</button>' : "") + "</div>"; };
   if (!pushOk) {
-    if (isIos && !navigator.standalone) box("عشان يوصلك إشعار إذا اعتذر المندوب وسهم مقفل: افتح الرابط في Safari، اضغط زر المشاركة، ثم «إضافة إلى الشاشة الرئيسية»، وافتح سهم من الأيقونة.");
+    if (isIos && !navigator.standalone) box("عشان توصلك الإشعارات وسهم مقفل: افتح الرابط في Safari، اضغط زر المشاركة، ثم «إضافة إلى الشاشة الرئيسية»، وافتح سهم من الأيقونة.");
     return;
   }
   if (Notification.permission === "denied") return box("الإشعارات مقفلة لسهم. افتحها من إعدادات الجوال أو المتصفح.");
   if (Notification.permission === "granted") {
     try { await pushSave(); el.innerHTML = ""; return; }
     catch (e) { box("ما قدرنا نفعّل الإشعارات.", true); flash($("#pm"), e.message, false); }
-  } else box("يوصلك إشعار إذا اعتذر المندوب، حتى لو سهم مقفل.", true);
+  } else box(drv ? "يوصلك إشعار إذا نزل طلب جديد في منطقتك أو رد عليك العميل، حتى لو سهم مقفل." : "يوصلك إشعار بالسعر والفاتورة ورسائل المندوب، حتى لو سهم مقفل.", true);
   $("#pon").onclick = async () => {
     $("#pon").disabled = true;
     const p = await Notification.requestPermission();
@@ -525,10 +526,11 @@ async function loadMine() {
 
 /* ---------- driver ---------- */
 async function driverView() {
-  app.innerHTML = '<div id="ds"></div><div id="wal"></div><div class="stats"><div class="stat"><b id="c1">0</b><span>طلبات جديدة</span></div><div class="stat"><b id="c2">0</b><span>قيد التنفيذ</span></div><div class="stat"><b id="c3">0</b><span>مكتملة</span></div></div>' +
+  app.innerHTML = '<div id="push"></div><div id="ds"></div><div id="wal"></div><div class="stats"><div class="stat"><b id="c1">0</b><span>طلبات جديدة</span></div><div class="stat"><b id="c2">0</b><span>قيد التنفيذ</span></div><div class="stat"><b id="c3">0</b><span>مكتملة</span></div></div>' +
     '<div class="row" style="margin-bottom:10px"><h2 style="margin:0">الطلبات</h2><button class="ghost" id="rf">تحديث</button></div><div id="dm"></div><div id="list"></div>';
   $("#rf").onclick = loadDriver;
   dsKey = null;
+  pushCard();
   await sb.rpc("request_driver_join");
   loadDriver(); timer = setInterval(loadDriver, 8000);
 }
